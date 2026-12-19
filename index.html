@@ -1,0 +1,1505 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de honorarios</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0F6E5B">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<meta name="description" content="Libro de cobranzas de honorarios del estudio contable: abonos mensuales, trabajos especiales y cobros.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<style>
+/* ===== Tokens ===== */
+:root{
+  --bg:#F3F5F3; --surface:#FFFFFF; --surface-2:#E9EDEA; --line:#D5DBD7; --line-strong:#B9C2BC;
+  --ink:#1B2420; --ink-2:#5C6964; --ink-3:#8A948F;
+  --accent:#0F6E5B; --accent-ink:#0A5143; --accent-soft:#DDF0EA;
+  --warn:#B07513; --warn-soft:#FBEFD6;
+  --bad:#A8392C; --bad-soft:#F8E1DD;
+  --radius:6px; --shadow:0 1px 2px rgba(27,36,32,.08), 0 8px 24px rgba(27,36,32,.06);
+  --font:"Segoe UI","Segoe UI Variable Text",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{margin:0;font-weight:600;line-height:1.2}
+h1{font-size:20px}
+h2{font-size:17px}
+h3{font-size:15px}
+p{margin:0}
+a{color:var(--accent-ink)}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.muted{color:var(--ink-2)}
+.small{font-size:13px}
+.hidden{display:none!important}
+
+/* ===== Top bar ===== */
+.topbar{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.topbar-inner{max-width:1180px;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:18px;min-height:56px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:10px;padding:10px 0}
+.brand h1{font-size:17px;letter-spacing:.01em}
+.brand span{color:var(--ink-2);font-size:14px}
+nav.tabs{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+nav.tabs button{background:none;border:0;padding:16px 10px;cursor:pointer;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px}
+nav.tabs button:hover{color:var(--ink)}
+nav.tabs button[aria-selected="true"]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:600}
+nav.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.save-state{font-size:13px;color:var(--ink-2);white-space:nowrap;padding:8px 0}
+.save-state.ok::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px}
+.save-state.warn::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:6px}
+.save-state.bad::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:6px}
+
+/* ===== Banner ===== */
+.banner{max-width:1180px;margin:16px auto 0;padding:14px 16px;background:var(--warn-soft);border:1px solid #E8CF9A;border-radius:var(--radius);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.banner.bad{background:var(--bad-soft);border-color:#E6B5AD}
+.banner p{flex:1;min-width:240px}
+
+/* ===== Layout ===== */
+main{max-width:1180px;margin:0 auto;padding:20px 16px 90px}
+.view{display:none}
+.view.active{display:block}
+.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.toolbar .spacer{flex:1}
+.month-nav{display:flex;align-items:center;gap:6px}
+.month-nav h2{min-width:170px;text-align:center;font-size:19px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.kpi .label{font-size:13px;color:var(--ink-2)}
+.kpi .value{font-size:24px;font-weight:600;margin-top:2px;letter-spacing:-.01em}
+.kpi.good .value{color:var(--accent-ink)}
+.kpi.bad .value{color:var(--bad)}
+.kpi .sub{font-size:12px;color:var(--ink-3);margin-top:2px}
+
+/* ===== Tables ===== */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.card-head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.card-head h2{font-size:15px}
+.card-head .spacer{flex:1}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 12px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line)}
+th{font-size:12.5px;font-weight:600;color:var(--ink-2);background:var(--surface-2);white-space:nowrap}
+th.num,td.num{text-align:right}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#F8FAF9}
+tr.anulado td{color:var(--ink-3);text-decoration:line-through}
+tr.anulado td.acciones{text-decoration:none}
+tr.inactivo td{color:var(--ink-3)}
+td.cliente{font-weight:600}
+td.cliente a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--line-strong)}
+td.cliente a:hover{color:var(--accent-ink);border-bottom-color:var(--accent)}
+td .sub{display:block;font-size:12px;color:var(--ink-3);font-weight:400}
+tfoot td{font-weight:600;background:var(--surface-2);border-top:1px solid var(--line-strong)}
+.table-wrap{overflow-x:auto}
+.empty{padding:28px 16px;text-align:center;color:var(--ink-2)}
+
+/* ===== Chips ===== */
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;line-height:1.5}
+.chip.cobrado{background:var(--accent-soft);color:var(--accent-ink)}
+.chip.parcial{background:var(--warn-soft);color:#7D5208}
+.chip.avencer{background:#E3EAF3;color:#3B5273}
+.chip.pendiente{background:var(--warn-soft);color:#7D5208}
+.chip.vencido{background:var(--bad-soft);color:var(--bad)}
+.chip.inactivo{background:var(--surface-2);color:var(--ink-3)}
+.chip.si{background:var(--accent-soft);color:var(--accent-ink)}
+.chip.no{background:var(--surface-2);color:var(--ink-2)}
+
+/* ===== Buttons ===== */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:var(--radius);border:1px solid var(--line-strong);background:var(--surface);cursor:pointer;font-size:14px;line-height:1.3;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--accent-ink)}
+.btn.sm{padding:4px 10px;font-size:13px}
+.btn.link{border:0;background:none;color:var(--accent-ink);padding:4px 6px;text-decoration:underline}
+.btn.link:hover{background:none;color:var(--accent)}
+.btn.danger{color:var(--bad)}
+.btn.icon{padding:4px 8px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+#fabCobro{margin-left:8px}
+td.acciones{white-space:nowrap;text-align:right}
+td.acciones .btn+.btn{margin-left:4px}
+
+/* ===== Forms ===== */
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field label{font-size:13px;color:var(--ink-2);font-weight:600}
+.field input,.field select,.field textarea{padding:8px 10px;border:1px solid var(--line-strong);border-radius:var(--radius);background:#fff;width:100%}
+.field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+.field textarea{min-height:64px;resize:vertical}
+.field .help{font-size:12px;color:var(--ink-3)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 14px}
+.check{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.check input{width:16px;height:16px}
+.filters select,.filters input{padding:6px 9px;border:1px solid var(--line-strong);border-radius:var(--radius);background:#fff}
+
+/* ===== Modal ===== */
+dialog{border:0;border-radius:8px;padding:0;max-width:600px;width:calc(100% - 32px);box-shadow:var(--shadow);color:var(--ink)}
+dialog::backdrop{background:rgba(27,36,32,.45)}
+.modal-head{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.modal-head h2{flex:1}
+.modal-body{padding:18px 20px;max-height:70vh;overflow:auto}
+.modal-foot{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.modal-foot .left{margin-right:auto}
+.form-error{color:var(--bad);font-size:13px;margin-bottom:10px}
+
+/* ===== Datos view ===== */
+.section{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:14px}
+.section h2{margin-bottom:6px}
+.section p{color:var(--ink-2);margin-bottom:10px;max-width:70ch}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.status-line{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+code{background:var(--surface-2);padding:1px 5px;border-radius:3px;font-size:13px}
+
+/* ===== Campos de contraseña con ojito ===== */
+.pw{position:relative;display:block}
+.pw input{padding-right:40px!important}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;padding:6px;cursor:pointer;color:var(--ink-3);border-radius:4px;display:inline-flex}
+.pw-eye:hover{color:var(--ink);background:var(--surface-2)}
+.pw-eye:focus-visible{outline:2px solid var(--accent)}
+.pw-eye.on{color:var(--accent-ink)}
+
+/* ===== Bloqueo ===== */
+.lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px}
+.lock-box{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:28px 28px 22px;width:100%;max-width:420px}
+.lock-box h1{font-size:19px;margin-bottom:6px}
+.lock-box p{margin-bottom:14px;max-width:48ch}
+.lock-box .row{margin-top:4px}
+body.bloqueado .topbar,body.bloqueado main,body.bloqueado .banner{visibility:hidden}
+
+/* ===== Toast ===== */
+.toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+
+/* ===== CC (cuenta corriente) ===== */
+.cc-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.cc-head div{background:var(--surface-2);border-radius:var(--radius);padding:8px 12px}
+.cc-head .label{font-size:12px;color:var(--ink-2)}
+.cc-head .value{font-weight:600;font-size:17px}
+
+@media (max-width:1440px){ .brand span{display:none} }
+@media (max-width:720px){
+  .grid-2,.grid-3{grid-template-columns:1fr}
+  nav.tabs button{padding:12px 8px;font-size:14px}
+  .brand span{display:none}
+  th,td{padding:8px 8px}
+}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+@media print{.topbar,.toolbar,.banner,td.acciones,th.acciones,#paraHoy,#rGrafico,.kpi .sub,#view-resultados .card:has(#simOut){display:none!important} body{background:#fff;font-size:12px} main{padding:0;max-width:none} .card,.kpi{border-color:#999;box-shadow:none;break-inside:avoid} .grid-2{display:block} .grid-2>*{margin-bottom:12px}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><h1 id="brandName">ESTUDIO CONTABLE</h1><span>Control de honorarios</span></div>
+    <nav class="tabs" role="tablist" aria-label="Secciones">
+      <button role="tab" data-view="inicio" aria-selected="true">Inicio</button>
+      <button role="tab" data-view="cobros" aria-selected="false">Cobros</button>
+      <button role="tab" data-view="trabajos" aria-selected="false">DDJJ y deudas</button>
+      <button role="tab" data-view="clientes" aria-selected="false">Clientes</button>
+      <button role="tab" data-view="gastos" aria-selected="false">Gastos</button>
+      <button role="tab" data-view="resultados" aria-selected="false" id="tabResultados" class="hidden">Resultados</button>
+      <button role="tab" data-view="auditoria" aria-selected="false" id="tabAuditoria" class="hidden">Auditoría</button>
+      <button role="tab" data-view="datos" aria-selected="false">Datos</button>
+    </nav>
+    <button class="btn primary" id="fabCobro">+ Registrar cobro</button>
+    <div class="save-state warn" id="saveState">Conectando…</div>
+    <button class="btn link sm" id="btnBloquear" title="Cerrar la sesión (pide usuario y contraseña para seguir)">Salir</button>
+  </div>
+</header>
+
+<!-- ===== Pantalla de ingreso ===== -->
+<div id="lock" class="lock hidden" role="dialog" aria-modal="true" aria-labelledby="lockTitulo">
+  <div class="lock-box">
+    <h1 id="lockTitulo">Control de honorarios</h1>
+    <p class="muted" id="lockMsg"></p>
+    <form id="lockFormPass" autocomplete="on">
+      <div class="field"><label for="lockEmail">Email</label><input type="email" id="lockEmail" autocomplete="username" placeholder="nombre@gmail.com"></div>
+      <div class="field"><label for="lockPass">Contraseña</label><span class="pw"><input type="password" id="lockPass" autocomplete="current-password"><button type="button" class="pw-eye" aria-label="Mostrar u ocultar la contraseña" title="Mostrar / ocultar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
+      <div class="row"><button type="submit" class="btn primary" id="lockEntrar">Entrar</button></div>
+    </form>
+    <p class="form-error" id="lockErr" style="margin-top:10px"></p>
+    <p class="small muted" style="margin-top:14px">Si olvidaste la contraseña, pedile al contador que te la restablezca.</p>
+  </div>
+</div>
+
+<div class="banner hidden" id="banner">
+  <p id="bannerText"></p>
+  <button class="btn primary" id="bannerBtn">Conectar archivo de datos</button>
+  <button class="btn" id="bannerBtn2">Crear archivo nuevo</button>
+</div>
+
+<main>
+
+<!-- ===== INICIO ===== -->
+<section class="view active" id="view-inicio">
+  <div class="toolbar">
+    <div class="month-nav">
+      <button class="btn icon" id="mesPrev" aria-label="Mes anterior">‹</button>
+      <h2 id="mesTitulo">—</h2>
+      <button class="btn icon" id="mesNext" aria-label="Mes siguiente">›</button>
+    </div>
+    <button class="btn sm" id="mesHoy">Período actual</button>
+    <span class="muted small" id="mesSub"></span>
+    <div class="spacer"></div>
+    <button class="btn sm" id="btnExportMes">Exportar este mes (Excel)</button>
+  </div>
+
+  <div class="card hidden" id="paraHoy" style="margin-bottom:16px;border-color:#E8CF9A">
+    <div class="card-head" style="background:var(--warn-soft)"><h2>Para hoy</h2><span class="muted small" id="paraHoySub"></span><div class="spacer"></div><button class="btn sm" id="paraHoyToggle">Ocultar</button></div>
+    <div id="paraHoyBody" style="padding:6px 16px 10px"></div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">Abonos del período</div><div class="value" id="kpiDevengado">—</div><div class="sub" id="kpiClientes"></div></div>
+    <div class="kpi good"><div class="label">Cobrado del período</div><div class="value" id="kpiCobrado">—</div><div class="sub" id="kpiCobradoSub"></div></div>
+    <div class="kpi"><div class="label">Pendiente del período</div><div class="value" id="kpiPendiente">—</div><div class="sub" id="kpiPendienteSub"></div></div>
+    <div class="kpi bad"><div class="label">Deuda vencida</div><div class="value" id="kpiDeuda">—</div><div class="sub">Abonos vencidos de todos los períodos + DDJJ sin cobrar</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2 id="tablaMesTitulo">Abonos del mes</h2><span class="muted small" id="vencInfo"></span><div class="spacer"></div>
+      <label class="small muted"><input type="checkbox" id="soloPendientes"> Solo pendientes</label>
+    </div>
+    <div class="table-wrap">
+    <table id="tablaMes">
+      <thead><tr><th>Cliente</th><th>Grupo</th><th class="num">Abono</th><th class="num">Cobrado</th><th class="num">Saldo</th><th>Estado</th><th class="acciones"></th></tr></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===== COBROS ===== -->
+<section class="view" id="view-cobros">
+  <div class="toolbar filters">
+    <select id="fCobroCliente"><option value="">Todos los clientes</option></select>
+    <input type="month" id="fCobroMes" title="Mes de cobro">
+    <label class="small muted"><input type="checkbox" id="fCobroAnulados"> Mostrar anulados</label>
+    <div class="spacer"></div>
+    <button class="btn sm" id="btnExportCobros">Exportar cobros (Excel)</button>
+  </div>
+  <div class="card">
+    <div class="table-wrap">
+    <table id="tablaCobros">
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>Concepto</th><th class="num">Importe</th><th>Medio</th><th>Comprobante</th><th>Registró</th><th class="acciones"></th></tr></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===== TRABAJOS / DDJJ ===== -->
+<section class="view" id="view-trabajos">
+  <div class="toolbar">
+    <p class="muted" style="max-width:70ch">Honorarios puntuales por cliente: declaraciones juradas, <strong>deudas de honorarios de la gestión anterior</strong> (anteriores al inicio del control) y otros trabajos. En las DDJJ, marcá <strong>Presentado</strong> cuando esté presentada en ARCA; el cobro se registra aparte.</p>
+    <div class="filters"><select id="fTrabCat"><option value="">Todas las categorías</option><option value="anterior">Deuda anterior</option><option value="ddjj">DDJJ</option><option value="otro">Otros trabajos</option></select></div>
+    <div class="spacer"></div>
+    <button class="btn sm" id="btnNuevaDeuda">Agregar deuda anterior</button>
+    <button class="btn sm" id="btnNuevoTrabajo">Agregar DDJJ / trabajo</button>
+  </div>
+  <div class="card">
+    <div class="table-wrap">
+    <table id="tablaTrabajos">
+      <thead><tr><th>Cliente</th><th>Concepto</th><th>Presentado</th><th class="num">Importe</th><th class="num">Cobrado</th><th class="num">Saldo</th><th>Estado</th><th class="acciones"></th></tr></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CLIENTES ===== -->
+<section class="view" id="view-clientes">
+  <div class="toolbar">
+    <label class="small muted"><input type="checkbox" id="verInactivos"> Mostrar dados de baja</label>
+    <div class="spacer"></div>
+    <button class="btn sm hidden" id="btnAjusteMasivo">Ajustar honorarios…</button>
+    <button class="btn sm" id="btnNuevoCliente">Agregar cliente</button>
+  </div>
+  <div class="card">
+    <div class="table-wrap">
+    <table id="tablaClientes">
+      <thead><tr><th>Cliente</th><th>CUIT</th><th>Teléfono</th><th>Grupo</th><th class="num">Abono mensual</th><th>Vigente desde</th><th>Tareas</th><th class="acciones"></th></tr></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===== GASTOS ===== -->
+<section class="view" id="view-gastos">
+  <div class="toolbar">
+    <div class="month-nav"><button class="btn icon" id="gMesPrev" aria-label="Mes anterior">‹</button><h2 id="gMesTitulo">—</h2><button class="btn icon" id="gMesNext" aria-label="Mes siguiente">›</button></div>
+    <button class="btn sm" id="gMesHoy">Mes actual</button>
+    <select id="fGastoRubro" class="filters"><option value="">Todos los rubros</option></select>
+    <label class="small muted"><input type="checkbox" id="fGastoAnulados"> Mostrar anulados</label>
+    <div class="spacer"></div>
+    <button class="btn sm" id="btnGenerarFijos" title="Crea los gastos fijos del mes con su importe habitual, para corregirlos después">Generar gastos fijos del mes</button>
+    <button class="btn sm primary" id="btnNuevoGasto">Agregar gasto</button>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="label">Gastos del mes</div><div class="value" id="gKpiTotal">—</div><div class="sub" id="gKpiTotalSub"></div></div>
+    <div class="kpi"><div class="label">Gastos fijos habituales</div><div class="value" id="gKpiHabitual">—</div><div class="sub">Suma de los importes habituales de los rubros fijos</div></div>
+    <div class="kpi"><div class="label">Diferencia vs. habitual</div><div class="value" id="gKpiDif">—</div><div class="sub" id="gKpiDifSub"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2 id="gTablaTitulo">Gastos del mes</h2><span class="muted small">Cada gasto se imputa al mes que corresponde, aunque se pague otro día.</span></div>
+    <div class="table-wrap">
+    <table id="tablaGastos">
+      <thead><tr><th>Fecha de pago</th><th>Rubro</th><th>Detalle</th><th class="num">Importe</th><th>Medio</th><th>Registró</th><th class="acciones"></th></tr></thead>
+      <tbody></tbody><tfoot></tfoot>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===== RESULTADOS (solo administrador) ===== -->
+<section class="view" id="view-resultados">
+  <div class="toolbar">
+    <div class="month-nav"><button class="btn icon" id="rMesPrev" aria-label="Mes anterior">‹</button><h2 id="rMesTitulo">—</h2><button class="btn icon" id="rMesNext" aria-label="Mes siguiente">›</button></div>
+    <button class="btn sm" id="rMesHoy">Mes actual</button>
+    <span class="muted small">Mes de caja: lo cobrado y lo gastado en ese mes.</span>
+    <div class="spacer"></div>
+    <button class="btn sm" id="btnExportResultados">Exportar resultados (Excel)</button>
+  </div>
+  <div class="kpis">
+    <div class="kpi good"><div class="label">Ingresos percibidos</div><div class="value" id="rKpiIng">—</div><div class="sub" id="rKpiIngSub"></div></div>
+    <div class="kpi"><div class="label">Gastos</div><div class="value" id="rKpiGas">—</div><div class="sub" id="rKpiGasSub"></div></div>
+    <div class="kpi" id="rKpiResBox"><div class="label">Resultado del mes</div><div class="value" id="rKpiRes">—</div><div class="sub" id="rKpiResSub"></div></div>
+    <div class="kpi"><div class="label">Margen</div><div class="value" id="rKpiMargen">—</div><div class="sub">Resultado ÷ ingresos percibidos</div></div>
+  </div>
+  <div class="grid-2" style="gap:14px;align-items:start">
+    <div class="card"><div class="card-head"><h2>Cuadro de resultados</h2></div><div class="table-wrap"><table id="tablaEERR"><thead><tr><th>Concepto</th><th class="num" id="eerrColMes">Este mes</th><th class="num">Mes anterior</th><th class="num">Acumulado del año</th></tr></thead><tbody></tbody></table></div></div>
+    <div>
+      <div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Indicadores</h2><span class="muted small">Para decidir, no solo para mirar</span></div><div id="rIndicadores" class="cc-head" style="padding:12px 14px;margin:0"></div><p class="small muted" id="rIndicadoresNota" style="padding:0 14px 12px"></p></div>
+      <div class="card"><div class="card-head"><h2>Mix por grupo de clientes</h2></div><div class="table-wrap"><table id="tablaMix"><thead><tr><th>Grupo</th><th class="num">Clientes</th><th class="num">Honorarios/mes</th><th class="num">% del total</th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="card-head"><h2>Simulador: ¿qué pasa si…?</h2><span class="muted small">Sobre los honorarios mensuales vigentes, suponiendo cobro total</span></div>
+    <div style="padding:12px 16px">
+      <div class="grid-3">
+        <div class="field"><label for="simN">Clientes nuevos</label><input id="simN" type="number" min="0" step="1" value="0"></div>
+        <div class="field"><label for="simHon">Honorario de cada uno ($)</label><input id="simHon" type="number" min="0" step="1000"></div>
+        <div class="field"><label for="simVarHon">Ajuste de honorarios actuales (%)</label><input id="simVarHon" type="number" step="1" value="0"></div>
+        <div class="field"><label for="simVarGas">Variación de gastos (%)</label><input id="simVarGas" type="number" step="1" value="0"></div>
+        <div class="field"><label for="simMeta">Resultado objetivo por mes ($)</label><input id="simMeta" type="number" min="0" step="10000"></div>
+      </div>
+      <div id="simOut" class="cc-head" style="margin:4px 0 0"></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="card-head"><h2>Últimos 12 meses</h2></div>
+    <div id="rGrafico" style="padding:12px 16px 0"></div>
+    <div class="table-wrap"><table id="tabla12"><thead><tr><th>Mes</th><th class="num">Ingresos percibidos</th><th class="num">Gastos</th><th class="num">Resultado</th><th class="num">Margen</th><th class="num">Devengado</th><th class="num">Mora del período</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<!-- ===== AUDITORÍA (solo administrador) ===== -->
+<section class="view" id="view-auditoria">
+  <div class="toolbar"><p class="muted">Últimos 300 movimientos registrados en la base: quién hizo qué y cuándo. Se genera automáticamente; no se puede editar.</p><div class="spacer"></div><button class="btn sm" id="btnAudRefrescar">Actualizar</button></div>
+  <div class="card"><div class="table-wrap"><table id="tablaAud"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody></tbody></table></div></div>
+</section>
+
+<!-- ===== DATOS ===== -->
+<section class="view" id="view-datos">
+  <div class="section">
+    <h2>Tu cuenta</h2>
+    <div class="status-line"><span id="fsEstado" class="chip si">—</span><span class="small muted" id="fsDetalle"></span></div>
+    <p>Los datos viven en la base del estudio y se actualizan en todas las computadoras al instante. La sesión se cierra sola después de 15 minutos sin uso.</p>
+    <div class="row"><button class="btn" id="btnRecargar">Actualizar datos</button><button class="btn primary hidden" id="btnInstalar">Instalar como aplicación</button></div>
+  </div>
+
+  <div class="section">
+    <h2>Cambiar mi contraseña</h2>
+    <div class="grid-3">
+      <div class="field"><label for="passNueva">Contraseña nueva (mínimo 8 caracteres)</label><span class="pw"><input type="password" id="passNueva" autocomplete="new-password"><button type="button" class="pw-eye" aria-label="Mostrar u ocultar la contraseña" title="Mostrar / ocultar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
+      <div class="field"><label for="passNueva2">Repetir la nueva</label><span class="pw"><input type="password" id="passNueva2" autocomplete="new-password"><button type="button" class="pw-eye" aria-label="Mostrar u ocultar la contraseña" title="Mostrar / ocultar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
+    </div>
+    <p class="form-error" id="passErr"></p>
+    <button class="btn" id="btnCambiarPass">Cambiar contraseña</button>
+  </div>
+
+  <div class="section">
+    <h2>Exportar para el contador</h2>
+    <p>Archivos que se abren directo en Excel. La copia .json es un respaldo completo de los datos.</p>
+    <div class="row">
+      <button class="btn" id="btnExportCobrosTodo">Todos los cobros</button>
+      <button class="btn" id="btnExportDeuda">Deuda por cliente a hoy</button>
+      <button class="btn" id="btnExportClientes">Listado de clientes y abonos</button>
+      <button class="btn" id="btnBackup">Descargar copia (.json)</button>
+    </div>
+  </div>
+
+  <div class="section hidden" id="seccionRubros">
+    <h2>Rubros de gasto</h2>
+    <p>Los rubros <strong>fijos</strong> se generan todos los meses con un clic desde la pestaña Gastos, con su <strong>importe habitual</strong> (que también sirve de presupuesto simple). Los no fijos (caja chica, otros) se cargan a mano.</p>
+    <div class="table-wrap"><table id="tablaRubros"><thead><tr><th>Rubro</th><th>Fijo</th><th class="num">Importe habitual</th><th>Activo</th><th class="acciones"></th></tr></thead><tbody></tbody></table></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="btnNuevoRubro">Agregar rubro</button></div>
+  </div>
+
+  <div class="section" id="seccionConfig">
+    <h2>Configuración</h2>
+    <div class="grid-3">
+      <div class="field"><label for="cfgNombre">Nombre del estudio</label><input id="cfgNombre"></div>
+      <div class="field"><label for="cfgVenc">Día de vencimiento del abono</label><input id="cfgVenc" type="number" min="1" max="28"><span class="help">Pasado ese día, el abono figura como vencido.</span></div>
+    </div>
+    <div class="grid-3">
+      <div class="field"><label for="cfgModalidad">Cuándo se cobra el abono</label>
+        <select id="cfgModalidad"><option value="vencido">Mes vencido: el abono de un mes se cobra del 1 al día de vencimiento del mes siguiente</option><option value="curso">Mes en curso: el abono vence el día de vencimiento del mismo mes</option></select>
+        <span class="help">Ejemplo con mes vencido: los trabajos de octubre se cobran del 1 al 10 de noviembre.</span></div>
+      <div class="field"><label for="cfgInicio">Primer mes de trabajo que se controla</label><input id="cfgInicio" type="month"><span class="help">No se generan abonos anteriores a este mes.</span></div>
+      <div class="field"><label for="cfgMedios">Medios de pago (separados por coma)</label><input id="cfgMedios"></div>
+    </div>
+    <button class="btn primary" id="btnGuardarCfg">Guardar configuración</button>
+  </div>
+
+  <div class="section">
+    <h2>Acerca de</h2>
+    <p class="small">Control de honorarios · versión <span id="appVersion"></span>. Los cobros nunca se borran: se anulan con motivo y quedan visibles en la auditoría. Datos en Supabase con acceso por usuario. <span id="statsLine"></span></p>
+  </div>
+</section>
+
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ===== MODAL: Cobro ===== -->
+<dialog id="dlgCobro">
+  <form method="dialog" id="formCobro">
+    <div class="modal-head"><h2 id="dlgCobroTitulo">Registrar cobro</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <div class="form-error hidden" id="cobroError"></div>
+      <div class="field"><label for="cClienteId">Cliente</label><select id="cClienteId" required></select></div>
+      <div class="grid-2">
+        <div class="field"><label for="cTipo">Qué se cobra</label>
+          <select id="cTipo"><option value="abono">Abono mensual</option><option value="trabajo">DDJJ, deuda anterior u otro trabajo</option><option value="otro">Otro concepto</option></select></div>
+        <div class="field" id="fPeriodo"><label for="cPeriodo" id="cPeriodoLabel">Mes del abono</label><input type="month" id="cPeriodo"><span class="help" id="cPeriodoHelp"></span></div>
+        <div class="field hidden" id="fTrabajo"><label for="cTrabajoId">Trabajo</label><select id="cTrabajoId"></select><span class="help" id="cTrabajoHelp"></span></div>
+        <div class="field hidden" id="fOtro"><label for="cConcepto">Concepto</label><input id="cConcepto" placeholder="Ej.: certificación de ingresos"></div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label for="cFecha">Fecha de cobro</label><input type="date" id="cFecha" required></div>
+        <div class="field"><label for="cImporte">Importe ($)</label><input type="number" id="cImporte" min="1" step="1" required placeholder="0"><span class="help" id="cImportePreview">Se puede cobrar en partes.</span></div>
+        <div class="field"><label for="cMedio">Medio de pago</label><select id="cMedio"></select></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label for="cComprobante">Recibo / factura (opcional)</label><input id="cComprobante" placeholder="Ej.: FC C 0003-00001234"></div>
+        <div class="field"><label for="cNota">Observaciones (opcional)</label><input id="cNota" placeholder="Ej.: transferencia Supervielle"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancelar</button>
+      <button type="submit" class="btn primary" id="cobroSubmit">Guardar cobro</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== MODAL: Anular cobro ===== -->
+<dialog id="dlgAnular">
+  <form method="dialog" id="formAnular">
+    <div class="modal-head"><h2>Anular cobro</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <p class="muted" id="anularDetalle" style="margin-bottom:12px"></p>
+      <div class="field"><label for="anularMotivo">Motivo</label><input id="anularMotivo" required placeholder="Ej.: se cargó dos veces"></div>
+      <p class="small muted">El cobro queda tachado en el listado, no se borra.</p>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn primary">Anular</button></div>
+  </form>
+</dialog>
+
+<!-- ===== MODAL: Cliente ===== -->
+<dialog id="dlgCliente">
+  <form method="dialog" id="formCliente">
+    <div class="modal-head"><h2 id="dlgClienteTitulo">Cliente</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <div class="form-error hidden" id="clienteError"></div>
+      <div class="field"><label for="kNombre">Nombre</label><input id="kNombre" required placeholder="Apellido, Nombre"></div>
+      <div class="grid-3">
+        <div class="field"><label for="kCuit">CUIT</label><input id="kCuit" placeholder="20-12345678-9"></div>
+        <div class="field"><label for="kTel">Teléfono (WhatsApp)</label><input id="kTel" placeholder="2984123456"><span class="help">Código de área + número, sin 0 ni 15.</span></div>
+        <div class="field"><label for="kGrupo">Grupo</label><input id="kGrupo" list="gruposList" placeholder="Médicos"><datalist id="gruposList"></datalist></div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label for="kAbono">Abono mensual ($)</label><input id="kAbono" type="number" min="0" step="1"></div>
+        <div class="field"><label for="kAbonoDesde">Vigente desde</label><input id="kAbonoDesde" type="month"><span class="help">Si cambiás el importe, poné desde qué mes rige.</span></div>
+        <div class="field"><label for="kAjuste">Cada cuánto se ajusta</label><input id="kAjuste" placeholder="Ej.: trimestral"></div>
+      </div>
+      <div class="field"><label for="kTareas">Tareas que se realizan</label><textarea id="kTareas" placeholder="Ej.: IVA mensual, IIBB, sueldos (2 empleados), Ganancias y BP anual"></textarea></div>
+      <div class="field"><label for="kNotas">Notas</label><textarea id="kNotas"></textarea></div>
+      <div class="check"><input type="checkbox" id="kActivo" checked><label for="kActivo">Cliente activo (se le genera el abono todos los meses). Si lo desmarcás, deja de generarse desde el mes actual; lo adeudado anterior se mantiene.</label></div>
+      <div id="kHistorial" class="small muted"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancelar</button>
+      <button type="submit" class="btn primary">Guardar cliente</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== MODAL: Trabajo ===== -->
+<dialog id="dlgTrabajo">
+  <form method="dialog" id="formTrabajo">
+    <div class="modal-head"><h2 id="dlgTrabajoTitulo">Trabajo especial</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <div class="form-error hidden" id="trabajoError"></div>
+      <div class="grid-2">
+        <div class="field"><label for="tClienteId">Cliente</label><select id="tClienteId" required></select></div>
+        <div class="field"><label for="tCategoria">Categoría</label><select id="tCategoria"><option value="ddjj">Declaración jurada</option><option value="anterior">Deuda anterior (gestión anterior)</option><option value="otro">Otro trabajo</option></select></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label for="tConcepto" id="tConceptoLabel">Trabajo</label><input id="tConcepto" required placeholder="Ej.: DDJJ Ganancias 2025"><span class="help" id="tConceptoHelp"></span></div>
+        <div class="field"><label for="tImporte" id="tImporteLabel">Honorario ($)</label><input id="tImporte" type="number" min="0" step="1" required><span class="help" id="tImportePreview"></span></div>
+      </div>
+      <div class="grid-2" id="tFilaPres">
+        <div class="check"><input type="checkbox" id="tPresentado"><label for="tPresentado">Presentado</label></div>
+        <div class="field"><label for="tFechaPres">Fecha de presentación</label><input id="tFechaPres" type="date"></div>
+      </div>
+      <div class="grid-2 hidden" id="tFilaVenc">
+        <div class="field"><label for="tVenc">Vencía el (opcional)</label><input id="tVenc" type="date"><span class="help">Si se deja vacío, la deuda se considera vencida desde ya.</span></div>
+      </div>
+      <div class="field"><label for="tNota">Notas</label><input id="tNota"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn danger left hidden" id="btnEliminarTrabajo">Eliminar trabajo</button>
+      <button type="button" class="btn" data-close>Cancelar</button>
+      <button type="submit" class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== MODAL: Gasto ===== -->
+<dialog id="dlgGasto">
+  <form method="dialog" id="formGasto">
+    <div class="modal-head"><h2 id="dlgGastoTitulo">Agregar gasto</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <div class="form-error hidden" id="gastoError"></div>
+      <div class="grid-2">
+        <div class="field"><label for="gRubro">Rubro</label><select id="gRubro"></select></div>
+        <div class="field"><label for="gPeriodo">Mes al que corresponde</label><input type="month" id="gPeriodo"></div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label for="gFecha">Fecha de pago</label><input type="date" id="gFecha" required></div>
+        <div class="field"><label for="gImporte">Importe ($)</label><input type="number" id="gImporte" min="1" step="1" required><span class="help" id="gImportePreview"></span></div>
+        <div class="field"><label for="gMedio">Medio de pago</label><select id="gMedio"></select></div>
+      </div>
+      <div class="field"><label for="gDetalle">Detalle (opcional)</label><input id="gDetalle" placeholder="Ej.: factura Camuzzi noviembre; alquiler 50 % del total $…"></div>
+      <div class="check"><input type="checkbox" id="gEstimado"><label for="gEstimado">Importe estimado (todavía no tengo el comprobante)</label></div>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn primary" id="gastoSubmit">Guardar gasto</button></div>
+  </form>
+</dialog>
+
+<!-- ===== MODAL: Rubro ===== -->
+<dialog id="dlgRubro">
+  <form method="dialog" id="formRubro">
+    <div class="modal-head"><h2 id="dlgRubroTitulo">Rubro de gasto</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <div class="form-error hidden" id="rubroError"></div>
+      <div class="field"><label for="rbNombre">Nombre</label><input id="rbNombre" required></div>
+      <div class="grid-2">
+        <div class="field"><label for="rbImporte">Importe habitual ($, opcional)</label><input id="rbImporte" type="number" min="0" step="1"></div>
+        <div class="field"><label for="rbOrden">Orden</label><input id="rbOrden" type="number" step="10" value="100"></div>
+      </div>
+      <div class="check"><input type="checkbox" id="rbFijo" checked><label for="rbFijo">Gasto fijo (se genera todos los meses)</label></div>
+      <div class="check"><input type="checkbox" id="rbActivo" checked><label for="rbActivo">Activo</label></div>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn primary">Guardar rubro</button></div>
+  </form>
+</dialog>
+
+<!-- ===== MODAL: Ajuste masivo de honorarios ===== -->
+<dialog id="dlgAjuste" style="max-width:760px">
+  <form method="dialog" id="formAjuste">
+    <div class="modal-head"><h2>Ajustar honorarios</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <div class="form-error hidden" id="ajusteError"></div>
+      <div class="grid-3">
+        <div class="field"><label for="ajPct">Porcentaje de ajuste (%)</label><input id="ajPct" type="number" step="0.5" value="10"></div>
+        <div class="field"><label for="ajDesde">Vigente desde (mes trabajado)</label><input id="ajDesde" type="month"></div>
+        <div class="field"><label for="ajRedondeo">Redondear a</label><select id="ajRedondeo"><option value="1000">$ 1.000</option><option value="5000">$ 5.000</option><option value="10000">$ 10.000</option><option value="1">Sin redondeo</option></select></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label for="ajGrupo">Aplicar a</label><select id="ajGrupo"><option value="">Todos los clientes activos con abono</option></select></div>
+        <div class="field"><label>&nbsp;</label><button type="button" class="btn" id="ajPreview">Ver cómo quedaría</button></div>
+      </div>
+      <div class="table-wrap"><table id="tablaAjuste"><thead><tr><th>Cliente</th><th class="num">Actual</th><th class="num">Nuevo</th><th class="num">Diferencia</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+      <p class="small muted" style="margin-top:8px">Cada cliente recibe un nuevo tramo en su historial; los meses anteriores a la vigencia no cambian. Queda registrado en la auditoría.</p>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn primary" id="ajSubmit" disabled>Aplicar ajuste</button></div>
+  </form>
+</dialog>
+
+<!-- ===== MODAL: Cuenta corriente ===== -->
+<dialog id="dlgCC" style="max-width:860px">
+  <div class="modal-head"><h2 id="ccTitulo">Cuenta corriente</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+  <div class="modal-body" id="ccBody"></div>
+  <div class="modal-foot"><button type="button" class="btn" id="ccEstado">Estado de cuenta (PDF)</button><button type="button" class="btn" id="ccCopiar">Copiar recordatorio</button><button type="button" class="btn" id="ccWhatsapp">Abrir WhatsApp</button><button type="button" class="btn primary" id="ccCobrar">Registrar cobro</button><button type="button" class="btn" data-close>Cerrar</button></div>
+</dialog>
+
+<script>
+/* =====================================================================
+   Control de honorarios — ESTUDIO CONTABLE
+   Página única. Datos en Supabase (tablas hon_*), con usuarios, tiempo real y auditoría.
+   ===================================================================== */
+const APP_VERSION = '2.4.0';
+const SUPABASE_URL = 'https://qfiibzmroykjvpfbcrii.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_8uxB288l-Ig2dhPOvZC-LA_E76ifO_e';   // clave pública: el acceso real lo controlan las reglas (RLS) de la base
+// storageKey propio: la sesión de esta pantalla no se mezcla con la de otras pantallas del mismo proyecto (p. ej. el Tablero de Finanzas)
+const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: 'sb-control-honorarios-auth', persistSession: true, autoRefreshToken: true } }) : null;
+
+/* ---------- Estado ---------- */
+let D = null;                 // datos en memoria (misma estructura que la versión de archivo)
+let PERFIL = null;            // {email, nombre, rol, estudioId}
+let mesSel = null;            // período seleccionado en Inicio (se fija al cargar los datos)
+let saveTimer = null;         // compatibilidad (ya no hay guardado diferido)
+
+/* ---------- Utilidades ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+function hoyISO(){ const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+function hoyYM(){ return hoyISO().slice(0,7); }
+function p2(n){ return String(n).padStart(2,'0'); }
+function ymLabel(ym){ if(!ym) return ''; const [y,m]=ym.split('-'); return cap(MESES[+m-1])+' '+y; }
+function ymShort(ym){ if(!ym) return ''; const [y,m]=ym.split('-'); return MESES[+m-1].slice(0,3)+' '+y.slice(2); }
+function cap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+function addMonths(ym,n){ let [y,m]=ym.split('-').map(Number); m+=n; while(m>12){m-=12;y++} while(m<1){m+=12;y--} return y+'-'+p2(m); }
+function fmt(n){ return '$ '+Math.round(n||0).toLocaleString('es-AR'); }
+function fmtFecha(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return d+'/'+m+'/'+y; }
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function uid(prefix){ return prefix+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function nowISO(){ const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds()); }
+function usuario(){ return PERFIL ? PERFIL.nombre : 'Sin nombre'; }
+function esAdmin(){ return !!(PERFIL && PERFIL.rol==='admin'); }
+function localISO(ts){ if(!ts) return ''; const d=new Date(ts); if(isNaN(d)) return String(ts); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds()); }
+function cliente(id){ return D.clientes.find(c=>c.id===id); }
+function trabajo(id){ return D.trabajos.find(t=>t.id===id); }
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2600); }
+function telWa(tel){ const d=String(tel||'').replace(/\D/g,''); if(!d) return ''; if(d.startsWith('549')) return d; if(d.startsWith('54')) return '549'+d.slice(2); return '549'+d; }
+
+/* ---------- Cálculos ---------- */
+// Modalidad "vencido": el abono del mes M se cobra del 1 al día de vencimiento de M+1 (mes vencido).
+// Modalidad "curso": el abono del mes M vence el día de vencimiento del mismo mes M.
+function esVencido(){ return (D.estudio.modalidad||'vencido')==='vencido'; }
+function mesCobroDe(ym){ return esVencido()?addMonths(ym,1):ym; }
+function vencimientoDe(ym){ return mesCobroDe(ym)+'-'+p2(D.estudio.diaVencimiento||10); }
+function periodoActual(){ return esVencido()?addMonths(hoyYM(),-1):hoyYM(); }   // el período que se está cobrando hoy
+function abonoVigente(c, ym){
+  // importe del abono que rige en el período ym según el historial
+  if(ym<(D.estudio.inicioControl||'0000-00')) return 0;
+  if(c.bajaDesde && ym>=c.bajaDesde) return 0;
+  const h=(c.historialAbono||[]).filter(x=>x.desde<=ym).sort((a,b)=>a.desde<b.desde?1:-1);
+  if(h.length) return h[0].importe;
+  return (c.abonoDesde && c.abonoDesde<=ym) ? (c.abono||0) : 0;
+}
+function cobrosDe(filtro){ return D.cobros.filter(m=>!m.anulado && filtro(m)); }
+function cobradoAbono(cId, ym){ return cobrosDe(m=>m.tipo==='abono'&&m.clienteId===cId&&m.periodo===ym).reduce((s,m)=>s+m.importe,0); }
+function cobradoTrabajo(tId){ return cobrosDe(m=>m.tipo==='trabajo'&&m.trabajoId===tId).reduce((s,m)=>s+m.importe,0); }
+function primerPeriodo(c){ const ini=D.estudio.inicioControl||'2026-09'; const hd=(c.historialAbono||[]).map(h=>h.desde).sort()[0]||c.abonoDesde||ini; return hd>ini?hd:ini; }
+function periodosDe(c, hastaYM){ const out=[]; let ym=primerPeriodo(c); while(ym<=hastaYM){ out.push(ym); ym=addMonths(ym,1); } return out; }
+function estadoAbono(c, ym){
+  const dev=abonoVigente(c,ym), cob=cobradoAbono(c.id,ym), saldo=dev-cob;
+  const vencido=hoyISO()>vencimientoDe(ym);
+  if(dev===0) return {dev,cob,saldo:0,vencido:false,estado:'inactivo',label:cob>0?'Cobrado sin abono':'Sin abono'};
+  if(saldo<=0) return {dev,cob,saldo:0,vencido:false,estado:'cobrado',label:'Cobrado'};
+  if(cob>0) return {dev,cob,saldo,vencido,estado:'parcial',label:vencido?'Parcial · vencido':'Parcial'};
+  return vencido?{dev,cob,saldo,vencido,estado:'vencido',label:'Vencido'}:{dev,cob,saldo,vencido,estado:'avencer',label:'A vencer'};
+}
+// Deuda vencida: abonos con saldo cuyo vencimiento ya pasó + trabajos con saldo
+function deudaCliente(c, hastaYM){
+  const items=[];
+  periodosDe(c,hastaYM).forEach(ym=>{ const e=estadoAbono(c,ym); if(e.saldo>0 && e.vencido) items.push({tipo:'abono',periodo:ym,concepto:'Abono '+ymLabel(ym),saldo:e.saldo}); });
+  D.trabajos.filter(t=>t.clienteId===c.id).forEach(t=>{ const s=t.importe-cobradoTrabajo(t.id); if(s>0 && !(t.vencimiento && t.vencimiento>hoyISO())) items.push({tipo:'trabajo',trabajoId:t.id,concepto:t.concepto,saldo:s}); });
+  return items;
+}
+function deudaTotalCliente(c){ return deudaCliente(c,periodoActual()).reduce((s,i)=>s+i.saldo,0); }
+
+/* ---------- Persistencia: Supabase ---------- */
+function setSaveState(cls, txt){ const e=$('#saveState'); e.className='save-state '+cls; e.textContent=txt; }
+function normalizar(d){
+  d.estudio=Object.assign({nombre:'ESTUDIO CONTABLE',modalidad:'vencido',diaVencimiento:10,inicioControl:'2026-10',medios:['Efectivo','Transferencia','Mercado Pago','Cheque','Otro']},d.estudio||{});
+  d.clientes=d.clientes||[]; d.trabajos=d.trabajos||[]; d.cobros=d.cobros||[]; d.meta=d.meta||{};
+  d.clientes.forEach(c=>{ c.historialAbono=c.historialAbono&&c.historialAbono.length?c.historialAbono:[{desde:c.abonoDesde||d.estudio.inicioControl,importe:c.abono||0}]; c.activo=c.activo!==false; });
+  return d;
+}
+// Mapeo filas de la base (snake_case) <-> estructura en memoria (camelCase)
+const num=v=>v==null?0:+v;
+const deFilaCliente=r=>({id:r.id,nombre:r.nombre,cuit:r.cuit||'',telefono:r.telefono||'',grupo:r.grupo||'',activo:r.activo!==false,bajaDesde:r.baja_desde||'',abono:num(r.abono),abonoDesde:r.abono_desde||'',abonoAnterior:r.abono_anterior==null?null:+r.abono_anterior,ajuste:r.ajuste||'',tareas:r.tareas||'',notas:r.notas||'',historialAbono:r.historial_abono||[],modificadoEl:localISO(r.modificado_el),modificadoPor:r.modificado_por||''});
+const aFilaCliente=c=>({nombre:c.nombre,cuit:c.cuit||'',telefono:c.telefono||'',grupo:c.grupo||'',activo:c.activo!==false,baja_desde:c.bajaDesde||'',abono:c.abono||0,abono_desde:c.abonoDesde||'',abono_anterior:c.abonoAnterior==null?null:c.abonoAnterior,ajuste:c.ajuste||'',tareas:c.tareas||'',notas:c.notas||'',historial_abono:c.historialAbono||[],modificado_el:new Date().toISOString(),modificado_por:usuario()});
+const deFilaTrabajo=r=>({id:r.id,clienteId:r.cliente_id,concepto:r.concepto,categoria:r.categoria||'ddjj',vencimiento:r.vencimiento||'',importe:num(r.importe),presentado:!!r.presentado,fechaPresentacion:r.fecha_presentacion||'',nota:r.nota||'',modificadoEl:localISO(r.modificado_el),modificadoPor:r.modificado_por||''});
+const aFilaTrabajo=t=>({cliente_id:t.clienteId,concepto:t.concepto,categoria:t.categoria||'ddjj',vencimiento:t.vencimiento||null,importe:t.importe||0,presentado:!!t.presentado,fecha_presentacion:t.fechaPresentacion||null,nota:t.nota||'',modificado_el:new Date().toISOString(),modificado_por:usuario()});
+const deFilaCobro=r=>({id:r.id,fecha:r.fecha,clienteId:r.cliente_id,tipo:r.tipo,periodo:r.periodo||'',trabajoId:r.trabajo_id||'',concepto:r.concepto||'',importe:num(r.importe),medio:r.medio||'',comprobante:r.comprobante||'',nota:r.nota||'',registradoPor:r.registrado_por||'',creadoEl:localISO(r.creado_el),modificadoEl:localISO(r.modificado_el),modificadoPor:r.modificado_por||'',historial:r.historial||[],anulado:!!r.anulado,anuladoMotivo:r.anulado_motivo||'',anuladoEl:localISO(r.anulado_el),anuladoPor:r.anulado_por||''});
+const deFilaRubro=r=>({id:r.id,nombre:r.nombre,orden:r.orden==null?100:+r.orden,fijo:!!r.fijo,importeHabitual:r.importe_habitual==null?null:+r.importe_habitual,activo:r.activo!==false,nota:r.nota||''});
+const aFilaRubro=r=>({nombre:r.nombre,orden:r.orden||100,fijo:!!r.fijo,importe_habitual:r.importeHabitual==null||r.importeHabitual===''?null:r.importeHabitual,activo:r.activo!==false,nota:r.nota||'',modificado_el:new Date().toISOString(),modificado_por:usuario()});
+const deFilaGasto=r=>({id:r.id,rubroId:r.rubro_id,periodo:r.periodo,fecha:r.fecha,detalle:r.detalle||'',importe:num(r.importe),medio:r.medio||'',estimado:!!r.estimado,registradoPor:r.registrado_por||'',creadoEl:localISO(r.creado_el),modificadoPor:r.modificado_por||'',anulado:!!r.anulado,anuladoMotivo:r.anulado_motivo||'',anuladoEl:localISO(r.anulado_el),anuladoPor:r.anulado_por||''});
+const aFilaGasto=g=>({rubro_id:g.rubroId,periodo:g.periodo,fecha:g.fecha,detalle:g.detalle||'',importe:g.importe,medio:g.medio||'',estimado:!!g.estimado});
+const aFilaCobro=m=>({cliente_id:m.clienteId,fecha:m.fecha,tipo:m.tipo,periodo:m.periodo||'',trabajo_id:m.trabajoId||null,concepto:m.concepto||'',importe:m.importe,medio:m.medio||'',comprobante:m.comprobante||'',nota:m.nota||''});
+
+function errorDB(e, que){ console.error(e); const msg=(e&&e.message)||String(e); setSaveState('bad','Error al guardar'); alert((que||'No se pudo guardar')+'.\n\n'+msg+'\n\nRevisá la conexión a internet y volvé a intentar.'); }
+async function q(promise, que){ const {data,error}=await promise; if(error) throw Object.assign(new Error(error.message),{que}); return data; }
+
+// Carga todo lo del estudio en memoria
+async function cargarTodo(){
+  setSaveState('warn','Cargando…');
+  const est=PERFIL.estudioId;
+  const [e,cl,tr,co,rb,ga]=await Promise.all([
+    q(sb.from('hon_estudios').select('*').eq('id',est).single()),
+    q(sb.from('hon_clientes').select('*').eq('estudio_id',est)),
+    q(sb.from('hon_trabajos').select('*').eq('estudio_id',est)),
+    q(sb.from('hon_cobros').select('*').eq('estudio_id',est)),
+    q(sb.from('hon_rubros').select('*').eq('estudio_id',est)),
+    q(sb.from('hon_gastos').select('*').eq('estudio_id',est))
+  ]);
+  D=normalizar({ estudio:{nombre:e.nombre,modalidad:e.modalidad,diaVencimiento:e.dia_vencimiento,inicioControl:e.inicio_control,medios:e.medios||[]}, clientes:cl.map(deFilaCliente), trabajos:tr.map(deFilaTrabajo), cobros:co.map(deFilaCobro), meta:{} });
+  D.rubros=rb.map(deFilaRubro).sort((a,b)=>a.orden-b.orden||a.nombre.localeCompare(b.nombre,'es')); D.gastos=ga.map(deFilaGasto);
+  setSaveState('ok','Conectado · '+PERFIL.nombre);
+}
+async function recargar(){ try{ await cargarTodo(); renderAll(); }catch(e){ setSaveState('bad','Sin conexión'); console.error(e); } }
+
+// Escrituras
+const db={
+  async insertarCobro(m){ return q(sb.from('hon_cobros').insert(Object.assign({estudio_id:PERFIL.estudioId,registrado_por:usuario()},aFilaCobro(m))).select().single(),'No se pudo guardar el cobro'); },
+  async editarCobro(id,m,antes){ const o=D.cobros.find(x=>x.id===id); const hist=(o.historial||[]).concat([{el:nowISO(),por:usuario(),antes}]); return q(sb.from('hon_cobros').update(Object.assign(aFilaCobro(m),{modificado_el:new Date().toISOString(),modificado_por:usuario(),historial:hist})).eq('id',id),'No se pudo modificar el cobro'); },
+  async anularCobro(id,motivo){ return q(sb.from('hon_cobros').update({anulado:true,anulado_motivo:motivo,anulado_el:new Date().toISOString(),anulado_por:usuario()}).eq('id',id),'No se pudo anular el cobro'); },
+  async insertarCliente(c){ return q(sb.from('hon_clientes').insert(Object.assign({estudio_id:PERFIL.estudioId},aFilaCliente(c))).select().single(),'No se pudo agregar el cliente'); },
+  async editarCliente(c){ return q(sb.from('hon_clientes').update(aFilaCliente(c)).eq('id',c.id),'No se pudo guardar el cliente'); },
+  async insertarTrabajo(t){ return q(sb.from('hon_trabajos').insert(Object.assign({estudio_id:PERFIL.estudioId},aFilaTrabajo(t))).select().single(),'No se pudo agregar el trabajo'); },
+  async editarTrabajo(t){ return q(sb.from('hon_trabajos').update(aFilaTrabajo(t)).eq('id',t.id),'No se pudo guardar el trabajo'); },
+  async eliminarTrabajo(id){ return q(sb.from('hon_trabajos').delete().eq('id',id),'No se pudo eliminar el trabajo'); },
+  async guardarEstudio(e){ return q(sb.from('hon_estudios').update({nombre:e.nombre,modalidad:e.modalidad,dia_vencimiento:e.diaVencimiento,inicio_control:e.inicioControl,medios:e.medios,modificado_el:new Date().toISOString(),modificado_por:usuario()}).eq('id',PERFIL.estudioId),'No se pudo guardar la configuración'); },
+  async insertarGasto(g){ return q(sb.from('hon_gastos').insert(Object.assign({estudio_id:PERFIL.estudioId,registrado_por:usuario()},aFilaGasto(g))).select().single(),'No se pudo guardar el gasto'); },
+  async insertarGastos(gs){ return q(sb.from('hon_gastos').insert(gs.map(g=>Object.assign({estudio_id:PERFIL.estudioId,registrado_por:usuario()},aFilaGasto(g)))),'No se pudieron generar los gastos'); },
+  async editarGasto(id,g){ return q(sb.from('hon_gastos').update(Object.assign(aFilaGasto(g),{modificado_el:new Date().toISOString(),modificado_por:usuario()})).eq('id',id),'No se pudo modificar el gasto'); },
+  async anularGasto(id,motivo){ return q(sb.from('hon_gastos').update({anulado:true,anulado_motivo:motivo,anulado_el:new Date().toISOString(),anulado_por:usuario()}).eq('id',id),'No se pudo anular el gasto'); },
+  async insertarRubro(r){ return q(sb.from('hon_rubros').insert(Object.assign({estudio_id:PERFIL.estudioId},aFilaRubro(r))).select().single(),'No se pudo agregar el rubro'); },
+  async editarRubro(r){ return q(sb.from('hon_rubros').update(aFilaRubro(r)).eq('id',r.id),'No se pudo guardar el rubro'); },
+  async auditoria(limite){ return q(sb.from('hon_auditoria').select('*').eq('estudio_id',PERFIL.estudioId).order('el',{ascending:false}).limit(limite||300),'No se pudo leer la auditoría'); }
+};
+function marcarPendiente(){ /* compatibilidad: las escrituras ahora son inmediatas */ }
+
+/* ---------- Tiempo real ---------- */
+let rtTimer=null, rtCanal=null;
+function suscribirTiempoReal(){
+  if(rtCanal) sb.removeChannel(rtCanal);
+  const est=PERFIL.estudioId;
+  rtCanal=sb.channel('hon-'+est);
+  ['hon_cobros','hon_clientes','hon_trabajos','hon_estudios','hon_gastos','hon_rubros'].forEach(t=>{
+    rtCanal.on('postgres_changes',{event:'*',schema:'public',table:t,filter:(t==='hon_estudios'?'id':'estudio_id')+'=eq.'+est},payload=>{
+      const r=payload.new||{}; const quien=r.anulado_por&&payload.old&&!payload.old.anulado?r.anulado_por:(r.modificado_por||r.registrado_por||'');
+      clearTimeout(rtTimer); rtTimer=setTimeout(async()=>{ await recargar(); if(quien && quien!==usuario()) toast('Datos actualizados: '+quien+' acaba de guardar cambios'); },300);
+    });
+  });
+  rtCanal.subscribe(status=>{ if(status==='SUBSCRIBED') setSaveState('ok','Conectado · '+PERFIL.nombre); if(status==='CHANNEL_ERROR'||status==='TIMED_OUT') setSaveState('warn','Conectado, sin tiempo real'); });
+}
+
+/* ---------- Sesión / pantalla de ingreso ---------- */
+function mostrarLogin(msg){ $('#lock').classList.remove('hidden'); document.body.classList.add('bloqueado'); $('#lockMsg').textContent=msg||''; $('#lockErr').textContent=''; $('#lockPass').value=''; setTimeout(()=>($('#lockEmail').value?$('#lockPass'):$('#lockEmail')).focus(),50); }
+function cerrarLogin(){ $('#lock').classList.add('hidden'); document.body.classList.remove('bloqueado'); }
+$('#lockFormPass').addEventListener('submit',async e=>{
+  e.preventDefault(); const email=$('#lockEmail').value.trim().toLowerCase(), pass=$('#lockPass').value; const err=$('#lockErr');
+  if(!email||!pass){ err.textContent='Escribí el email y la contraseña.'; return; }
+  err.textContent=''; $('#lockEntrar').disabled=true;
+  try{ const {error}=await sb.auth.signInWithPassword({email,password:pass}); if(error) throw error; try{ localStorage.setItem('controlHonorarios.email',email); }catch(x){} await iniciarSesion(); }
+  catch(x){ err.textContent=/invalid/i.test(x.message)?'Email o contraseña incorrectos.':('No se pudo ingresar: '+x.message); }
+  finally{ $('#lockEntrar').disabled=false; }
+});
+async function iniciarSesion(){
+  const {data:{user}}=await sb.auth.getUser(); if(!user){ mostrarLogin('Ingresá con tu usuario.'); return; }
+  const perfil=await q(sb.from('hon_usuarios').select('*').eq('email',user.email.toLowerCase()).maybeSingle());
+  if(!perfil||!perfil.activo){ await sb.auth.signOut({scope:'local'}); mostrarLogin('Tu usuario ('+user.email+') no está habilitado en el estudio. Pedile al contador que te dé acceso.'); return; }
+  PERFIL={email:user.email.toLowerCase(),nombre:perfil.nombre,rol:perfil.rol,estudioId:perfil.estudio_id};
+  await cargarTodo(); mesSel=periodoActual(); cerrarLogin(); renderAll(); suscribirTiempoReal(); reiniciarIdle();
+}
+async function cerrarSesion(){ try{ if(rtCanal) sb.removeChannel(rtCanal); }catch(e){} rtCanal=null; await sb.auth.signOut({scope:'local'}); PERFIL=null; D=null; mostrarLogin('Sesión cerrada.'); }
+const AUTO_LOCK_MIN=15; let idleTimer=null;
+function reiniciarIdle(){ clearTimeout(idleTimer); idleTimer=setTimeout(()=>{ if(PERFIL) cerrarSesion(); },AUTO_LOCK_MIN*60*1000); }
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,reiniciarIdle,{passive:true}));
+async function init(){
+  $('#appVersion').textContent=APP_VERSION;
+  if(!sb){ mostrarLogin('No se pudo cargar la conexión a la base de datos. Revisá la conexión a internet y recargá la página.'); $('#lockFormPass').classList.add('hidden'); return; }
+  try{ $('#lockEmail').value=localStorage.getItem('controlHonorarios.email')||''; }catch(e){}
+  sb.auth.onAuthStateChange((ev)=>{ if(ev==='SIGNED_OUT' && PERFIL){ PERFIL=null; mostrarLogin('Sesión cerrada.'); } });
+  try{ await iniciarSesion(); }catch(e){ console.error(e); mostrarLogin('No se pudo conectar: '+e.message); }
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && PERFIL) recargar(); });
+}
+
+/* ---------- Render ---------- */
+function renderAll(){ $('#brandName').textContent=D.estudio.nombre||'ESTUDIO CONTABLE'; document.title=(D.estudio.nombre||'Estudio')+' · Control de honorarios'; renderInicio(); renderCobros(); renderTrabajos(); renderClientes(); renderDatos(); llenarSelectsClientes(); renderGastos(); renderRubros(); if(esAdmin()) renderResultados(); }
+
+function renderParaHoy(){
+  const P=periodoActual(); const items=[];
+  // abonos vencidos del período actual
+  const venc=D.clientes.map(c=>({c,e:estadoAbono(c,P)})).filter(x=>x.e.saldo>0&&x.e.vencido);
+  if(venc.length) items.push(`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><strong>${venc.length} abono${venc.length>1?'s':''} de ${ymLabel(P).toLowerCase()} vencido${venc.length>1?'s':''}</strong> por ${fmt(venc.reduce((s,x)=>s+x.e.saldo,0))}: ${venc.map(x=>`${esc(x.c.nombre.split(',')[0])} (${fmt(x.e.saldo)}) <button class="btn sm" data-copiar="${x.c.id}" data-ym="${P}">Copiar</button>`).join(' · ')}</div>`);
+  // abonos vencidos de períodos anteriores
+  const ant=D.clientes.map(c=>({c,items:deudaCliente(c,addMonths(P,-1)).filter(i=>i.tipo==='abono')})).filter(x=>x.items.length);
+  if(ant.length) items.push(`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><strong>Abonos atrasados de meses anteriores</strong>: ${ant.map(x=>`${esc(x.c.nombre.split(',')[0])} (${x.items.map(i=>ymShort(i.periodo)).join(', ')}: ${fmt(x.items.reduce((s,i)=>s+i.saldo,0))}) <button class="btn sm" data-copiar="${x.c.id}">Copiar</button>`).join(' · ')}</div>`);
+  // DDJJ sin presentar
+  const sinPres=D.trabajos.filter(t=>(t.categoria||'ddjj')==='ddjj'&&!t.presentado);
+  if(sinPres.length){ const porCli={}; sinPres.forEach(t=>{ const c=cliente(t.clienteId); const k=c?c.nombre.split(',')[0]:'?'; porCli[k]=(porCli[k]||0)+1; }); items.push(`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><strong>${sinPres.length} DDJJ sin presentar</strong>: ${Object.entries(porCli).map(([k,n])=>`${esc(k)} (${n})`).join(', ')} <button class="btn sm" data-irtab="trabajos">Ver</button></div>`); }
+  // trabajos/DDJJ con saldo
+  const conSaldo=D.trabajos.map(t=>({t,s:t.importe-cobradoTrabajo(t.id)})).filter(x=>x.s>0);
+  if(conSaldo.length) items.push(`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><strong>${conSaldo.length} DDJJ/trabajos sin cobrar</strong> por ${fmt(conSaldo.reduce((s,x)=>s+x.s,0))} <button class="btn sm" data-irtab="trabajos">Ver</button></div>`);
+  // gastos fijos sin cargar este mes
+  const ym=hoyYM(); const cargados=new Set(gastosDe(ym).map(g=>g.rubroId)); const faltan=(D.rubros||[]).filter(r=>r.activo&&r.fijo&&!cargados.has(r.id));
+  if(faltan.length) items.push(`<div style="padding:8px 0"><strong>Gastos fijos de ${ymLabel(ym).toLowerCase()} sin cargar</strong>: ${faltan.map(r=>esc(r.nombre)).join(', ')} <button class="btn sm" data-irtab="gastos">Ir a Gastos</button></div>`);
+  const box=$('#paraHoy'); box.classList.toggle('hidden',!items.length);
+  $('#paraHoySub').textContent=items.length?fmtFecha(hoyISO()):''; $('#paraHoyBody').innerHTML=items.join('');
+  try{ if(localStorage.getItem('controlHonorarios.paraHoyOculto')==='1'){ $('#paraHoyBody').classList.add('hidden'); $('#paraHoyToggle').textContent='Mostrar'; } }catch(e){}
+}
+$('#paraHoyToggle').addEventListener('click',()=>{ const b=$('#paraHoyBody'); const oc=!b.classList.contains('hidden'); b.classList.toggle('hidden',oc); $('#paraHoyToggle').textContent=oc?'Mostrar':'Ocultar'; try{ localStorage.setItem('controlHonorarios.paraHoyOculto',oc?'1':'0'); }catch(e){} });
+function renderInicio(){
+  renderParaHoy();
+  if(!mesSel) mesSel=periodoActual();
+  const dia=D.estudio.diaVencimiento||10;
+  $('#mesTitulo').textContent=ymLabel(mesSel);
+  if(esVencido()){
+    $('#mesSub').textContent='Trabajos de '+ymLabel(mesSel).toLowerCase()+' · se cobran del 1 al '+dia+' de '+ymLabel(addMonths(mesSel,1)).toLowerCase();
+    $('#tablaMesTitulo').textContent='Abonos de '+ymLabel(mesSel).toLowerCase();
+    $('#vencInfo').textContent='Vencen el '+fmtFecha(vencimientoDe(mesSel));
+  }else{
+    $('#mesSub').textContent='Vence el día '+dia+' de '+ymLabel(mesSel).toLowerCase();
+    $('#tablaMesTitulo').textContent='Abonos de '+ymLabel(mesSel).toLowerCase();
+    $('#vencInfo').textContent='Vencen el '+fmtFecha(vencimientoDe(mesSel));
+  }
+  const solo=$('#soloPendientes').checked;
+  const tb=$('#tablaMes tbody'); tb.innerHTML='';
+  let tDev=0,tCob=0,tSal=0,n=0,nCob=0,nPend=0;
+  // incluye clientes dados de baja mientras tengan abono devengado o cobros en el mes
+  const filas=D.clientes.map(c=>({c,e:estadoAbono(c,mesSel)})).filter(x=>x.e.dev>0||x.e.cob>0);
+  filas.sort((a,b)=>a.c.nombre.localeCompare(b.c.nombre,'es'));
+  filas.forEach(({c,e})=>{
+    tDev+=e.dev; tCob+=e.cob; tSal+=e.saldo; n++; if(e.estado==='cobrado') nCob++; else nPend++;
+    if(solo && e.saldo<=0) return;
+    const tr=document.createElement('tr');
+    const wa=e.saldo>0?`<button class="btn sm" data-copiar="${c.id}" data-ym="${mesSel}" title="Copiar el mensaje de recordatorio para pegarlo en WhatsApp o mail">Copiar</button>`+(c.telefono?`<button class="btn sm" data-wa="${c.id}" data-ym="${mesSel}" title="Abrir WhatsApp con el mensaje">WhatsApp</button>`:''):'';
+    const deudaAnt=D.trabajos.filter(t=>t.clienteId===c.id&&(t.categoria||'ddjj')==='anterior').reduce((s,t)=>s+Math.max(0,t.importe-cobradoTrabajo(t.id)),0);
+    tr.innerHTML=`<td class="cliente"><a href="#" data-cc="${c.id}">${esc(c.nombre)}</a>${c.activo?'':'<span class="sub">Dado de baja</span>'}${deudaAnt>0?`<span class="sub" style="color:var(--bad)">Debe de antes: ${fmt(deudaAnt)}</span>`:''}</td><td class="muted">${esc(c.grupo||'')}</td><td class="num">${fmt(e.dev)}</td><td class="num">${e.cob?fmt(e.cob):'—'}</td><td class="num">${e.saldo?fmt(e.saldo):'—'}</td><td><span class="chip ${e.estado}">${e.label}</span></td><td class="acciones">${wa}${e.saldo>0?`<button class="btn sm primary" data-cobrar="${c.id}" data-ym="${mesSel}">Cobrar</button>`:''}</td>`;
+    tb.appendChild(tr);
+  });
+  const ini=D.estudio.inicioControl||'';
+  if(!filas.length) tb.innerHTML=`<tr><td colspan="7" class="empty">${mesSel<ini?'El control de abonos empieza con los trabajos de '+ymLabel(ini).toLowerCase()+'. Para controlar meses anteriores, cambiá "Primer mes de trabajo que se controla" en Datos.':'No hay abonos para este mes. Agregá clientes en la pestaña Clientes.'}</td></tr>`;
+  $('#tablaMes tfoot').innerHTML=`<tr><td colspan="2">Total · ${n} clientes</td><td class="num">${fmt(tDev)}</td><td class="num">${fmt(tCob)}</td><td class="num">${fmt(tSal)}</td><td colspan="2"></td></tr>`;
+  $('#kpiDevengado').textContent=fmt(tDev); $('#kpiClientes').textContent=n+' clientes con abono';
+  const mesCobro=mesCobroDe(mesSel);
+  const otros=cobrosDe(m=>m.tipo!=='abono'&&m.fecha.startsWith(mesCobro)).reduce((s,m)=>s+m.importe,0);
+  $('#kpiCobrado').textContent=fmt(tCob); $('#kpiCobradoSub').textContent=nCob+' al día'+(otros?' · más '+fmt(otros)+' de DDJJ y otros cobrados en '+ymLabel(mesCobro).toLowerCase():'');
+  $('#kpiCobrado').closest('.kpi').classList.toggle('good',tCob>0);
+  $('#kpiPendiente').textContent=fmt(tSal); $('#kpiPendienteSub').textContent=nPend+' con saldo';
+  const deuda=D.clientes.reduce((s,c)=>s+deudaTotalCliente(c),0);
+  $('#kpiDeuda').textContent=fmt(deuda);
+}
+
+function conceptoCobro(m){
+  if(m.tipo==='abono') return 'Abono '+ymLabel(m.periodo);
+  if(m.tipo==='trabajo'){ const t=trabajo(m.trabajoId); return t?t.concepto:'Trabajo'; }
+  return m.concepto||'Otro';
+}
+function renderCobros(){
+  const fc=$('#fCobroCliente').value, fm=$('#fCobroMes').value, an=$('#fCobroAnulados').checked;
+  const tb=$('#tablaCobros tbody'); tb.innerHTML='';
+  let tot=0, cnt=0;
+  const lista=D.cobros.filter(m=>(!fc||m.clienteId===fc)&&(!fm||m.fecha.startsWith(fm))&&(an||!m.anulado)).sort((a,b)=>a.fecha<b.fecha?1:a.fecha>b.fecha?-1:(a.creadoEl<b.creadoEl?1:-1));
+  lista.forEach(m=>{
+    const c=cliente(m.clienteId); if(!m.anulado){tot+=m.importe;cnt++;}
+    const tr=document.createElement('tr'); tr.className=m.anulado?'anulado':'';
+    tr.innerHTML=`<td>${fmtFecha(m.fecha)}</td><td class="cliente">${esc(c?c.nombre:'?')}</td><td>${esc(conceptoCobro(m))}${m.nota?`<span class="sub">${esc(m.nota)}</span>`:''}${m.anulado?`<span class="sub">Anulado: ${esc(m.anuladoMotivo||'')} (${esc(m.anuladoPor||'')}, ${esc((m.anuladoEl||'').slice(0,10))})</span>`:''}</td><td class="num">${fmt(m.importe)}</td><td>${esc(m.medio||'')}</td><td>${esc(m.comprobante||'')}</td><td class="muted small" style="white-space:nowrap">${esc(m.registradoPor||'')}<span class="sub">${esc((m.creadoEl||'').replace('T',' ').slice(0,16))}</span></td><td class="acciones">${m.anulado?'':`<button class="btn sm" data-editcobro="${m.id}">Editar</button><button class="btn sm danger" data-anular="${m.id}">Anular</button>`}</td>`;
+    tb.appendChild(tr);
+  });
+  if(!lista.length) tb.innerHTML='<tr><td colspan="8" class="empty">Todavía no hay cobros con ese filtro. Usá "Registrar cobro" para cargar el primero.</td></tr>';
+  $('#tablaCobros tfoot').innerHTML=`<tr><td colspan="3">${cnt} cobros</td><td class="num">${fmt(tot)}</td><td colspan="4"></td></tr>`;
+}
+
+function renderTrabajos(){
+  const tb=$('#tablaTrabajos tbody'); tb.innerHTML='';
+  let tImp=0,tCob=0,tSal=0;
+  const fcat=$('#fTrabCat').value;
+  const ORDEN={anterior:0,ddjj:1,otro:2};
+  const lista=D.trabajos.filter(t=>!fcat||(t.categoria||'ddjj')===fcat).map(t=>({t,c:cliente(t.clienteId)})).sort((a,b)=>(a.c?a.c.nombre:'').localeCompare(b.c?b.c.nombre:'','es')||(ORDEN[a.t.categoria||'ddjj']-ORDEN[b.t.categoria||'ddjj'])||a.t.concepto.localeCompare(b.t.concepto,'es'));
+  lista.forEach(({t,c})=>{
+    const cob=cobradoTrabajo(t.id), saldo=Math.max(0,t.importe-cob); tImp+=t.importe; tCob+=cob; tSal+=saldo;
+    const estado=saldo<=0?['cobrado','Cobrado']:cob>0?['parcial','Parcial']:['pendiente','Pendiente'];
+    const cat=t.categoria||'ddjj';
+    const catChip=cat==='anterior'?'<span class="chip vencido">Deuda anterior</span>':cat==='otro'?'<span class="chip avencer">Trabajo</span>':'<span class="chip avencer">DDJJ</span>';
+    const presCol=cat==='ddjj'?`<label class="chip ${t.presentado?'si':'no'}" style="cursor:pointer"><input type="checkbox" data-pres="${t.id}" ${t.presentado?'checked':''} style="margin:0 5px 0 0;vertical-align:-1px">${t.presentado?'Sí'+(t.fechaPresentacion?' · '+fmtFecha(t.fechaPresentacion):''):'No'}</label>`:(cat==='anterior'&&t.vencimiento?`<span class="small muted">Vencía ${fmtFecha(t.vencimiento)}</span>`:'<span class="muted">—</span>');
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="cliente"><a href="#" data-cc="${t.clienteId}">${esc(c?c.nombre:'?')}</a></td><td>${catChip} ${esc(t.concepto)}${t.nota?`<span class="sub">${esc(t.nota)}</span>`:''}</td><td>${presCol}</td><td class="num">${fmt(t.importe)}</td><td class="num">${cob?fmt(cob):'—'}</td><td class="num">${saldo?fmt(saldo):'—'}</td><td><span class="chip ${estado[0]}">${estado[1]}</span></td><td class="acciones"><button class="btn sm" data-edittrabajo="${t.id}">Editar</button>${saldo>0?`<button class="btn sm primary" data-cobrar="${t.clienteId}" data-trabajo="${t.id}">Cobrar</button>`:''}</td>`;
+    tb.appendChild(tr);
+  });
+  if(!lista.length) tb.innerHTML='<tr><td colspan="8" class="empty">No hay conceptos en esta categoría. Usá "Agregar deuda anterior" o "Agregar DDJJ / trabajo".</td></tr>';
+  $('#tablaTrabajos tfoot').innerHTML=`<tr><td colspan="3">Total</td><td class="num">${fmt(tImp)}</td><td class="num">${fmt(tCob)}</td><td class="num">${fmt(tSal)}</td><td colspan="2"></td></tr>`;
+}
+
+function renderClientes(){
+  const verIn=$('#verInactivos').checked;
+  const tb=$('#tablaClientes tbody'); tb.innerHTML='';
+  let tot=0;
+  const lista=D.clientes.filter(c=>verIn||c.activo).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+  lista.forEach(c=>{
+    if(c.activo) tot+=abonoVigente(c,hoyYM());
+    const tr=document.createElement('tr'); tr.className=c.activo?'':'inactivo';
+    tr.innerHTML=`<td class="cliente"><a href="#" data-cc="${c.id}">${esc(c.nombre)}</a>${c.activo?'':'<span class="sub">Dado de baja</span>'}</td><td>${esc(c.cuit||'')}</td><td>${esc(c.telefono||'')}</td><td class="muted">${esc(c.grupo||'')}</td><td class="num">${fmt(c.abono)}${c.abonoDesde>hoyYM()?`<span class="sub">hoy rige ${fmt(abonoVigente(c,hoyYM()))}</span>`:''}</td><td>${ymShort(c.abonoDesde)}</td><td class="small muted" style="max-width:260px">${esc(c.tareas||'')}</td><td class="acciones"><button class="btn sm" data-editcliente="${c.id}">Editar</button></td>`;
+    tb.appendChild(tr);
+  });
+  $('#tablaClientes tfoot').innerHTML=`<tr><td colspan="4">${lista.filter(c=>c.activo).length} clientes activos</td><td class="num">${fmt(tot)}</td><td colspan="3">por mes (vigente en ${ymLabel(hoyYM())})</td></tr>`;
+  const grupos=[...new Set(D.clientes.map(c=>c.grupo).filter(Boolean))]; $('#gruposList').innerHTML=grupos.map(g=>`<option value="${esc(g)}">`).join('');
+}
+
+function renderDatos(){
+  $('#cfgNombre').value=D.estudio.nombre||''; $('#cfgVenc').value=D.estudio.diaVencimiento||10; $('#cfgModalidad').value=D.estudio.modalidad||'vencido'; $('#cfgInicio').value=D.estudio.inicioControl||''; $('#cfgMedios').value=(D.estudio.medios||[]).join(', ');
+  const act=D.cobros.filter(m=>!m.anulado).length;
+  $('#statsLine').textContent=`${D.clientes.length} clientes, ${D.trabajos.length} trabajos, ${act} cobros vigentes y ${D.cobros.length-act} anulados.`;
+  if(PERFIL){ $('#fsEstado').textContent=PERFIL.nombre+' · '+(PERFIL.rol==='admin'?'administrador':'operador'); $('#fsDetalle').textContent=PERFIL.email; }
+  $('#seccionConfig').classList.toggle('hidden',!esAdmin());
+  $('#tabAuditoria').classList.toggle('hidden',!esAdmin()); $('#tabResultados').classList.toggle('hidden',!esAdmin()); $('#seccionRubros').classList.toggle('hidden',!esAdmin()); $('#btnAjusteMasivo').classList.toggle('hidden',!esAdmin());
+}
+function resumenAud(r){
+  const d=r.despues||r.antes||{}; const c=d.cliente_id?cliente(d.cliente_id):null; const nom=c?c.nombre:(d.nombre||'');
+  if(r.tabla==='hon_cobros'){ const que=d.tipo==='abono'?'abono '+ymLabel(d.periodo):(d.tipo==='trabajo'?((trabajo(d.trabajo_id)||{}).concepto||'trabajo'):(d.concepto||'otro')); const base=`${nom} · ${que} · ${fmt(d.importe)} · ${fmtFecha(d.fecha)}`; if(r.accion==='UPDATE' && r.despues&&r.despues.anulado&&!(r.antes&&r.antes.anulado)) return 'ANULÓ cobro: '+base+' — motivo: '+(d.anulado_motivo||''); if(r.accion==='UPDATE') return 'Modificó cobro: '+base; if(r.accion==='DELETE') return 'Eliminó cobro (mantenimiento): '+base; return 'Cargó cobro: '+base; }
+  if(r.tabla==='hon_clientes'){ if(r.accion==='INSERT') return 'Agregó cliente: '+nom; const a=r.antes||{}, b=r.despues||{}; const cambios=[]; ['nombre','cuit','telefono','grupo','abono','abono_desde','activo','tareas','notas','ajuste'].forEach(k=>{ if(JSON.stringify(a[k])!==JSON.stringify(b[k])) cambios.push(k==='abono'?`abono ${fmt(a[k])} → ${fmt(b[k])}`:`${k}: ${a[k]??''} → ${b[k]??''}`); }); return 'Editó cliente '+nom+(cambios.length?' ('+cambios.join('; ')+')':''); }
+  if(r.tabla==='hon_trabajos'){ const t=`${nom} · ${d.categoria==='anterior'?'[deuda anterior] ':''}${d.concepto} · ${fmt(d.importe)}`; if(r.accion==='DELETE') return 'Eliminó trabajo: '+t; if(r.accion==='INSERT') return 'Agregó trabajo: '+t; const a=r.antes||{}, b=r.despues||{}; if(a.presentado!==b.presentado) return (b.presentado?'Marcó PRESENTADO: ':'Desmarcó presentado: ')+t; return 'Editó trabajo: '+t; }
+  if(r.tabla==='hon_gastos'){ const rb=(D.rubros||[]).find(x=>x.id===d.rubro_id); const g=`${rb?rb.nombre:'gasto'} · ${ymLabel(d.periodo)} · ${fmt(d.importe)}${d.detalle?' · '+d.detalle:''}`; if(r.accion==='UPDATE' && r.despues&&r.despues.anulado&&!(r.antes&&r.antes.anulado)) return 'ANULÓ gasto: '+g+' — motivo: '+(d.anulado_motivo||''); if(r.accion==='UPDATE') return 'Modificó gasto: '+g; return 'Cargó gasto: '+g; }
+  if(r.tabla==='hon_rubros') return (r.accion==='INSERT'?'Agregó rubro: ':'Editó rubro: ')+(d.nombre||'')+(d.importe_habitual?` (habitual ${fmt(d.importe_habitual)})`:'');
+  if(r.tabla==='hon_estudios') return 'Cambió la configuración del estudio';
+  return r.accion+' '+r.tabla;
+}
+async function renderAuditoria(){
+  const tb=$('#tablaAud tbody'); tb.innerHTML='<tr><td colspan="4" class="empty">Cargando…</td></tr>';
+  try{ const filas=await db.auditoria(300); tb.innerHTML=''; filas.forEach(r=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td style="white-space:nowrap">${esc(localISO(r.el).replace('T',' ').slice(0,16))}</td><td>${esc(r.usuario_email||'sistema')}</td><td><span class="chip ${r.accion==='DELETE'?'vencido':r.accion==='INSERT'?'cobrado':'avencer'}">${r.accion==='INSERT'?'Alta':r.accion==='UPDATE'?'Cambio':'Baja'}</span></td><td class="small">${esc(resumenAud(r))}</td>`; tb.appendChild(tr); }); if(!filas.length) tb.innerHTML='<tr><td colspan="4" class="empty">Sin movimientos.</td></tr>'; }
+  catch(e){ tb.innerHTML='<tr><td colspan="4" class="empty">No se pudo leer la auditoría: '+esc(e.message)+'</td></tr>'; }
+}
+$('#btnAudRefrescar').addEventListener('click',renderAuditoria);
+
+function llenarSelectsClientes(){
+  const opts=D.clientes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+  const html=opts.map(c=>`<option value="${c.id}">${esc(c.nombre)}${c.activo?'':' (baja)'}</option>`).join('');
+  const f=$('#fCobroCliente'); const v=f.value; f.innerHTML='<option value="">Todos los clientes</option>'+html; f.value=v;
+  $('#cClienteId').innerHTML='<option value="">Elegí un cliente…</option>'+html;
+  $('#tClienteId').innerHTML='<option value="">Elegí un cliente…</option>'+html;
+}
+
+/* ---------- Modal: cobro ---------- */
+let cobroEditId=null;
+function llenarMedios(sel){ const m=D.estudio.medios&&D.estudio.medios.length?D.estudio.medios:['Efectivo','Transferencia','Otro']; $('#cMedio').innerHTML=m.map(x=>`<option>${esc(x)}</option>`).join(''); if(sel) $('#cMedio').value=sel; }
+function abrirCobro(pre){
+  pre=pre||{}; cobroEditId=pre.editId||null;
+  $('#dlgCobroTitulo').textContent=cobroEditId?'Editar cobro':'Registrar cobro';
+  $('#cobroSubmit').textContent=cobroEditId?'Guardar cambios':'Guardar cobro';
+  $('#cobroError').classList.add('hidden');
+  llenarMedios(pre.medio);
+  $('#cClienteId').value=pre.clienteId||'';
+  $('#cTipo').value=pre.tipo||'abono';
+  $('#cPeriodo').value=pre.periodo||mesSel||periodoActual();
+  $('#cPeriodoLabel').textContent=esVencido()?'Mes trabajado (abono de)':'Mes del abono';
+  $('#cFecha').value=pre.fecha||hoyISO();
+  $('#cImporte').value=pre.importe||'';
+  $('#cComprobante').value=pre.comprobante||''; $('#cNota').value=pre.nota||''; $('#cConcepto').value=pre.concepto||'';
+  actualizarTipoCobro(pre.trabajoId);
+  sugerirImporte(!pre.importe);
+  previewImporte();
+  $('#dlgCobro').showModal();
+  setTimeout(()=>{ (pre.clienteId?$('#cImporte'):$('#cClienteId')).focus(); },50);
+}
+function actualizarTipoCobro(trabajoPre){
+  const tipo=$('#cTipo').value;
+  $('#fPeriodo').classList.toggle('hidden',tipo!=='abono'); $('#fTrabajo').classList.toggle('hidden',tipo!=='trabajo'); $('#fOtro').classList.toggle('hidden',tipo!=='otro');
+  if(tipo==='trabajo'){
+    const cId=$('#cClienteId').value; const ts=D.trabajos.filter(t=>t.clienteId===cId);
+    $('#cTrabajoId').innerHTML=ts.length?ts.map(t=>{const s=t.importe-cobradoTrabajo(t.id);return `<option value="${t.id}">${esc(t.concepto)} · saldo ${fmt(Math.max(0,s))}</option>`;}).join(''):'<option value="">Este cliente no tiene trabajos cargados</option>';
+    if(trabajoPre) $('#cTrabajoId').value=trabajoPre;
+  }
+}
+// saldo disponible para el cobro que se está cargando (si se edita, se suma el importe original)
+function saldoDisponible(){
+  const cId=$('#cClienteId').value, tipo=$('#cTipo').value; const c=cliente(cId); if(!c) return null;
+  const orig=cobroEditId?(D.cobros.find(x=>x.id===cobroEditId)||{}):null;
+  if(tipo==='abono'){ const e=estadoAbono(c,$('#cPeriodo').value); const extra=orig&&orig.tipo==='abono'&&orig.periodo===$('#cPeriodo').value?orig.importe:0; return {dev:e.dev,cob:e.cob-extra,saldo:e.dev-(e.cob-extra)}; }
+  if(tipo==='trabajo'){ const t=trabajo($('#cTrabajoId').value); if(!t) return null; const extra=orig&&orig.trabajoId===t.id?orig.importe:0; const cob=cobradoTrabajo(t.id)-extra; return {dev:t.importe,cob,saldo:t.importe-cob}; }
+  return null;
+}
+function sugerirImporte(setImporte){
+  $('#cPeriodoHelp').textContent=''; $('#cTrabajoHelp').textContent='';
+  const tipo=$('#cTipo').value; const s=saldoDisponible(); if(!s){ if(setImporte) $('#cImporte').value=''; return; }
+  const txt=s.dev?`Abono ${fmt(s.dev)} · ya cobrado ${fmt(s.cob)} · falta ${fmt(Math.max(0,s.saldo))}`:'Este cliente no tiene abono en ese mes.';
+  if(tipo==='abono') $('#cPeriodoHelp').textContent=txt; else $('#cTrabajoHelp').textContent=`Honorario ${fmt(s.dev)} · ya cobrado ${fmt(s.cob)} · falta ${fmt(Math.max(0,s.saldo))}`;
+  if(setImporte) $('#cImporte').value=s.saldo>0?s.saldo:'';
+  previewImporte();
+}
+function previewImporte(){ const v=Math.round(+$('#cImporte').value||0); $('#cImportePreview').textContent=v>0?'= '+fmt(v):'Se puede cobrar en partes.'; }
+$('#cClienteId').addEventListener('change',()=>{ actualizarTipoCobro(); sugerirImporte(true); });
+$('#cTipo').addEventListener('change',()=>{ actualizarTipoCobro(); sugerirImporte(true); });
+$('#cPeriodo').addEventListener('change',()=>sugerirImporte(true));
+$('#cTrabajoId').addEventListener('change',()=>sugerirImporte(true));
+$('#cImporte').addEventListener('input',previewImporte);
+$('#formCobro').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const err=$('#cobroError'); err.classList.add('hidden');
+  const clienteId=$('#cClienteId').value, tipo=$('#cTipo').value, importe=Math.round(+$('#cImporte').value), fecha=$('#cFecha').value;
+  const fail=m=>{ err.textContent=m; err.classList.remove('hidden'); };
+  if(!clienteId) return fail('Elegí el cliente.');
+  if(!fecha) return fail('Falta la fecha de cobro.');
+  if(!(importe>0)) return fail('El importe tiene que ser mayor a cero.');
+  if(fecha>hoyISO() && !confirm('La fecha es posterior a hoy. ¿Guardar igual?')) return;
+  const m={ clienteId, tipo, fecha, importe, medio:$('#cMedio').value, comprobante:$('#cComprobante').value.trim(), nota:$('#cNota').value.trim(), periodo:'', trabajoId:'', concepto:'' };
+  if(tipo==='abono'){ if(!$('#cPeriodo').value) return fail('Indicá el mes del abono.'); m.periodo=$('#cPeriodo').value; }
+  if(tipo==='trabajo'){ if(!$('#cTrabajoId').value) return fail('Elegí el concepto. Si no figura, cargalo primero en la pestaña "DDJJ y deudas".'); m.trabajoId=$('#cTrabajoId').value; }
+  if(tipo!=='otro'){
+    const s=saldoDisponible();
+    if(s && s.dev===0){ if(!confirm('Este cliente no tiene abono cargado para '+ymLabel(m.periodo)+'. ¿Guardar igual como cobro sin abono?')) return; }
+    else if(s && importe>s.saldo) return fail(`El importe (${fmt(importe)}) supera lo que falta cobrar (${fmt(s.saldo)}). Si el cliente pagó varios meses o trabajos juntos, cargá un cobro por cada uno.`);
+  }
+  if(tipo==='otro'){ if(!$('#cConcepto').value.trim()) return fail('Escribí el concepto.'); m.concepto=$('#cConcepto').value.trim(); }
+  $('#cobroSubmit').disabled=true;
+  try{
+    if(cobroEditId){ const o=D.cobros.find(x=>x.id===cobroEditId); const antes=`${o.fecha} ${o.importe} ${conceptoCobro(o)} ${o.medio}`; await db.editarCobro(cobroEditId,m,antes); toast('Cobro modificado'); }
+    else { await db.insertarCobro(m); toast('Cobro guardado: '+fmt(importe)); }
+    $('#dlgCobro').close(); await recargar();
+  }catch(x){ errorDB(x,x.que); }
+  finally{ $('#cobroSubmit').disabled=false; }
+});
+
+/* ---------- Modal: anular ---------- */
+let anularId=null, anularTipo='cobro';
+function abrirAnular(id){ const m=D.cobros.find(x=>x.id===id); if(!m) return; anularId=id; anularTipo='cobro'; const c=cliente(m.clienteId); $('#dlgAnular h2').textContent='Anular cobro'; $('#anularDetalle').textContent=`${fmtFecha(m.fecha)} · ${c?c.nombre:''} · ${conceptoCobro(m)} · ${fmt(m.importe)}`; $('#anularMotivo').value=''; $('#dlgAnular').showModal(); setTimeout(()=>$('#anularMotivo').focus(),50); }
+function abrirAnularGasto(id){ const g=D.gastos.find(x=>x.id===id); if(!g) return; anularId=id; anularTipo='gasto'; $('#dlgAnular h2').textContent='Anular gasto'; $('#anularDetalle').textContent=`${fmtFecha(g.fecha)} · ${nombreRubro(g.rubroId)} · ${ymLabel(g.periodo)} · ${fmt(g.importe)}`; $('#anularMotivo').value=''; $('#dlgAnular').showModal(); setTimeout(()=>$('#anularMotivo').focus(),50); }
+$('#formAnular').addEventListener('submit',async e=>{ e.preventDefault(); const mot=$('#anularMotivo').value.trim(); if(!mot) return; try{ if(anularTipo==='gasto') await db.anularGasto(anularId,mot); else await db.anularCobro(anularId,mot); $('#dlgAnular').close(); await recargar(); toast(anularTipo==='gasto'?'Gasto anulado':'Cobro anulado'); }catch(x){ errorDB(x,x.que); } });
+
+/* ---------- Modal: cliente ---------- */
+let clienteEditId=null;
+function abrirCliente(id){
+  clienteEditId=id||null; const c=id?cliente(id):null;
+  $('#dlgClienteTitulo').textContent=c?'Editar cliente':'Nuevo cliente';
+  $('#clienteError').classList.add('hidden');
+  $('#kNombre').value=c?c.nombre:''; $('#kCuit').value=c?c.cuit||'':''; $('#kTel').value=c?c.telefono||'':''; $('#kGrupo').value=c?c.grupo||'':'';
+  $('#kAbono').value=c?c.abono||'':''; $('#kAbonoDesde').value=c?c.abonoDesde||'':hoyYM(); $('#kAjuste').value=c?c.ajuste||'':'';
+  $('#kTareas').value=c?c.tareas||'':''; $('#kNotas').value=c?c.notas||'':''; $('#kActivo').checked=c?c.activo!==false:true;
+  $('#kHistorial').innerHTML=c&&c.historialAbono&&c.historialAbono.length?'Historial del abono: '+c.historialAbono.slice().sort((a,b)=>a.desde<b.desde?-1:1).map(h=>`${ymShort(h.desde)}: ${fmt(h.importe)}`).join(' → ')+(c.abonoAnterior?` (anterior a sep 26: ${fmt(c.abonoAnterior)})`:''):'';
+  $('#dlgCliente').showModal(); setTimeout(()=>$('#kNombre').focus(),50);
+}
+$('#formCliente').addEventListener('submit',async e=>{
+  e.preventDefault(); const err=$('#clienteError'); err.classList.add('hidden');
+  const nombre=$('#kNombre').value.trim(); if(!nombre){ err.textContent='Falta el nombre.'; err.classList.remove('hidden'); return; }
+  const abono=Math.round(+$('#kAbono').value||0), desde=$('#kAbonoDesde').value||hoyYM();
+  const cuit=$('#kCuit').value.trim(); if(cuit && !/^\d{2}-?\d{8}-?\d$/.test(cuit)){ err.textContent='El CUIT tiene que tener 11 dígitos (ej.: 20-12345678-9).'; err.classList.remove('hidden'); return; }
+  const base={ nombre, cuit, telefono:$('#kTel').value.replace(/\D/g,''), grupo:$('#kGrupo').value.trim(), ajuste:$('#kAjuste').value.trim(), tareas:$('#kTareas').value.trim(), notas:$('#kNotas').value.trim(), activo:$('#kActivo').checked };
+  try{
+  if(clienteEditId){
+    const c=JSON.parse(JSON.stringify(cliente(clienteEditId))); const estabaActivo=c.activo!==false;
+    if(abono!==c.abono && desde===c.abonoDesde && desde<hoyYM()){
+      if(!confirm(`Vas a cambiar el abono desde ${ymLabel(desde)}: se recalculan los meses anteriores con ${fmt(abono)}.\n\nSi el nuevo importe rige desde ahora, Cancelá y poné "Vigente desde" = ${ymLabel(hoyYM())}.`)) return;
+    }
+    Object.assign(c,base);
+    c.historialAbono=c.historialAbono||[];
+    if(estabaActivo && !base.activo) c.bajaDesde=hoyYM();   // desde este mes no se genera abono
+    if(!estabaActivo && base.activo){ // reactivación: el período de baja queda en 0 y el abono vuelve a regir desde "vigente desde"
+      if(c.bajaDesde){ const ex=c.historialAbono.find(h=>h.desde===c.bajaDesde); if(ex) ex.importe=0; else c.historialAbono.push({desde:c.bajaDesde,importe:0}); }
+      c.bajaDesde=''; const d2=desde>hoyYM()?desde:hoyYM(); const ex2=c.historialAbono.find(h=>h.desde===d2); if(ex2) ex2.importe=abono; else c.historialAbono.push({desde:d2,importe:abono}); c.abono=abono; c.abonoDesde=d2;
+    } else if(abono!==c.abono || desde!==c.abonoDesde){
+      // nuevo tramo en el historial (o corrección del tramo con la misma fecha)
+      const ex=c.historialAbono.find(h=>h.desde===desde);
+      if(ex) ex.importe=abono; else c.historialAbono.push({desde,importe:abono});
+      c.abono=abono; c.abonoDesde=desde;
+    }
+    await db.editarCliente(c); toast('Cliente guardado');
+  }else{
+    await db.insertarCliente(Object.assign({abono,abonoDesde:desde,abonoAnterior:null,historialAbono:[{desde,importe:abono}]},base)); toast('Cliente agregado');
+  }
+  $('#dlgCliente').close(); await recargar();
+  }catch(x){ errorDB(x,x.que); }
+});
+
+/* ---------- Modal: trabajo ---------- */
+let trabajoEditId=null;
+function abrirTrabajo(id,clientePre,categoriaPre){
+  trabajoEditId=id||null; const t=id?trabajo(id):null; const cat=t?(t.categoria||'ddjj'):(categoriaPre||'ddjj');
+  $('#dlgTrabajoTitulo').textContent=t?(cat==='anterior'?'Editar deuda anterior':'Editar trabajo'):(cat==='anterior'?'Nueva deuda anterior':'Nuevo trabajo');
+  $('#trabajoError').classList.add('hidden');
+  $('#tClienteId').value=t?t.clienteId:(clientePre||''); $('#tCategoria').value=cat; $('#tConcepto').value=t?t.concepto:''; $('#tImporte').value=t?t.importe:''; $('#tPresentado').checked=t?!!t.presentado:false; $('#tFechaPres').value=t?t.fechaPresentacion||'':''; $('#tVenc').value=t?t.vencimiento||'':''; $('#tNota').value=t?t.nota||'':'';
+  actualizarCategoriaTrabajo(); previewTrabajo();
+  $('#btnEliminarTrabajo').classList.toggle('hidden',!t || cobradoTrabajo(id)>0);
+  $('#dlgTrabajo').showModal(); setTimeout(()=>$(t||cat!=='anterior'?'#tConcepto':'#tImporte').focus(),50);
+}
+function actualizarCategoriaTrabajo(){
+  const cat=$('#tCategoria').value;
+  $('#tFilaPres').classList.toggle('hidden',cat!=='ddjj'); $('#tFilaVenc').classList.toggle('hidden',cat!=='anterior');
+  $('#tConceptoLabel').textContent=cat==='anterior'?'Detalle de la deuda':cat==='otro'?'Trabajo':'Declaración jurada';
+  $('#tImporteLabel').textContent=cat==='anterior'?'Importe adeudado ($)':'Honorario ($)';
+  $('#tConcepto').placeholder=cat==='anterior'?'Ej.: Honorarios ago-oct 2026 gestión anterior':cat==='otro'?'Ej.: Certificación de ingresos':'Ej.: DDJJ Ganancias 2025';
+  $('#tConceptoHelp').textContent=cat==='anterior'?'Indicá qué períodos o conceptos comprende, para que el cliente lo entienda en el recordatorio.':'';
+  if(cat==='anterior' && !trabajoEditId && !$('#tConcepto').value) $('#tConcepto').value='Honorarios gestión anterior';
+}
+function previewTrabajo(){ const v=Math.round(+$('#tImporte').value||0); $('#tImportePreview').textContent=v>0?'= '+fmt(v):''; }
+$('#tCategoria').addEventListener('change',actualizarCategoriaTrabajo);
+$('#tImporte').addEventListener('input',previewTrabajo);
+$('#formTrabajo').addEventListener('submit',async e=>{
+  e.preventDefault(); const err=$('#trabajoError'); err.classList.add('hidden');
+  const clienteId=$('#tClienteId').value, concepto=$('#tConcepto').value.trim(), importe=Math.round(+$('#tImporte').value||0);
+  const cat=$('#tCategoria').value;
+  if(!clienteId||!concepto){ err.textContent='Falta el cliente o el detalle.'; err.classList.remove('hidden'); return; }
+  if(!(importe>0)){ err.textContent='El importe tiene que ser mayor a cero.'; err.classList.remove('hidden'); return; }
+  const base={clienteId,concepto,importe,categoria:cat,vencimiento:cat==='anterior'?$('#tVenc').value:'',presentado:cat==='ddjj'?$('#tPresentado').checked:false,fechaPresentacion:cat==='ddjj'?$('#tFechaPres').value:'',nota:$('#tNota').value.trim()};
+  try{ if(trabajoEditId) await db.editarTrabajo(Object.assign({id:trabajoEditId},base)); else await db.insertarTrabajo(base); $('#dlgTrabajo').close(); await recargar(); toast('Trabajo guardado'); }catch(x){ errorDB(x,x.que); }
+});
+$('#btnEliminarTrabajo').addEventListener('click',async()=>{ if(!trabajoEditId) return; if(cobradoTrabajo(trabajoEditId)>0){ alert('No se puede eliminar un trabajo que tiene cobros.'); return; } if(!confirm('¿Eliminar este trabajo?')) return; try{ await db.eliminarTrabajo(trabajoEditId); $('#dlgTrabajo').close(); await recargar(); }catch(x){ errorDB(x,x.que); } });
+
+/* ---------- Cuenta corriente ---------- */
+let ccId=null;
+function abrirCC(id){
+  const c=cliente(id); if(!c) return; ccId=id;
+  $('#ccTitulo').textContent=c.nombre;
+  const hasta=periodoActual(); const per=periodosDe(c,hasta);
+  const deuda=deudaTotalCliente(c);
+  const cobros=D.cobros.filter(m=>m.clienteId===id).sort((a,b)=>a.fecha<b.fecha?1:-1);
+  let html=`<div class="cc-head"><div><div class="label">CUIT</div><div class="value" style="font-size:15px">${esc(c.cuit||'—')}</div></div><div><div class="label">Teléfono</div><div class="value" style="font-size:15px">${esc(c.telefono||'—')}</div></div><div><div class="label">Abono vigente</div><div class="value">${fmt(abonoVigente(c,hoyYM()))}</div></div><div><div class="label">Deuda vencida</div><div class="value" style="color:${deuda>0?'var(--bad)':'var(--accent-ink)'}">${fmt(deuda)}</div></div></div>`;
+  if(c.tareas) html+=`<p class="small muted" style="margin-bottom:10px"><strong>Tareas:</strong> ${esc(c.tareas)}</p>`;
+  if(c.notas) html+=`<p class="small muted" style="margin-bottom:10px"><strong>Notas:</strong> ${esc(c.notas)}</p>`;
+  html+=`<h3 style="margin:10px 0 6px">Abonos mensuales</h3><div class="table-wrap"><table><thead><tr><th>Mes</th><th class="num">Abono</th><th class="num">Cobrado</th><th class="num">Saldo</th><th>Estado</th></tr></thead><tbody>`;
+  per.slice().reverse().forEach(ym=>{ const e=estadoAbono(c,ym); if(e.dev===0&&e.cob===0) return; html+=`<tr><td>${ymLabel(ym)}</td><td class="num">${fmt(e.dev)}</td><td class="num">${e.cob?fmt(e.cob):'—'}</td><td class="num">${e.saldo?fmt(e.saldo):'—'}</td><td><span class="chip ${e.estado}">${e.label}</span></td></tr>`; });
+  html+=`</tbody></table></div>`;
+  const ts=D.trabajos.filter(t=>t.clienteId===id);
+  if(ts.length){ html+=`<h3 style="margin:14px 0 6px">DDJJ, deudas anteriores y otros trabajos</h3><div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Presentado</th><th class="num">Importe</th><th class="num">Cobrado</th><th class="num">Saldo</th></tr></thead><tbody>`; ts.forEach(t=>{ const cob=cobradoTrabajo(t.id); const cat=t.categoria||'ddjj'; html+=`<tr><td>${cat==='anterior'?'<span class="chip vencido">Deuda anterior</span> ':''}${esc(t.concepto)}</td><td>${cat==='ddjj'?(t.presentado?'Sí':'No'):'—'}</td><td class="num">${fmt(t.importe)}</td><td class="num">${cob?fmt(cob):'—'}</td><td class="num">${t.importe-cob>0?fmt(t.importe-cob):'—'}</td></tr>`; }); html+=`</tbody></table></div>`; }
+  html+=`<h3 style="margin:14px 0 6px">Cobros registrados</h3><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Importe</th><th>Medio</th><th>Comprobante</th></tr></thead><tbody>`;
+  if(!cobros.length) html+=`<tr><td colspan="5" class="empty">Sin cobros todavía.</td></tr>`;
+  cobros.forEach(m=>{ html+=`<tr class="${m.anulado?'anulado':''}"><td>${fmtFecha(m.fecha)}</td><td>${esc(conceptoCobro(m))}${m.nota?`<span class="sub">${esc(m.nota)}</span>`:''}</td><td class="num">${fmt(m.importe)}</td><td>${esc(m.medio||'')}</td><td>${esc(m.comprobante||'')}</td></tr>`; });
+  html+=`</tbody></table></div>`;
+  $('#ccBody').innerHTML=html;
+  const hayReclamo=!!mensajeReclamo(c,periodoActual());
+  $('#ccWhatsapp').disabled=!(c.telefono&&hayReclamo); $('#ccCopiar').disabled=!hayReclamo;
+  $('#dlgCC').showModal();
+}
+$('#ccCobrar').addEventListener('click',()=>{ $('#dlgCC').close(); abrirCobro({clienteId:ccId}); });
+$('#ccWhatsapp').addEventListener('click',()=>{ const c=cliente(ccId); abrirWhatsapp(c, periodoActual()); });
+$('#ccCopiar').addEventListener('click',()=>{ const c=cliente(ccId); copiarReclamo(c, periodoActual()); });
+// Texto del recordatorio de pago (lo usan el botón WhatsApp y el botón Copiar)
+function mensajeReclamo(c, ym){
+  const items=deudaCliente(c,periodoActual());
+  if(ym && !items.some(i=>i.periodo===ym)){ const e=estadoAbono(c,ym); if(e.saldo>0) items.push({tipo:'abono',periodo:ym,concepto:'Abono '+ymLabel(ym)+(e.vencido?'':' (vence el '+fmtFecha(vencimientoDe(ym))+')'),saldo:e.saldo}); }
+  if(!items.length) return null;
+  const lista=items.map(i=>`• ${i.concepto}: ${fmt(i.saldo)}`).join('\n'); const total=items.reduce((s,i)=>s+i.saldo,0);
+  const nombre=c.nombre.includes(',')?c.nombre.split(',')[1].trim().split(' ')[0]:c.nombre;
+  return `Hola ${nombre}, ¿cómo estás? Te escribo de ${D.estudio.nombre||'el estudio contable'} para recordarte que tenés pendiente:\n${lista}\nTotal: ${fmt(total)}.\n¿Me confirmás cuándo podés abonarlo? ¡Gracias!`;
+}
+function abrirWhatsapp(c, ym){
+  const msg=mensajeReclamo(c,ym); if(!msg){ toast('Este cliente no tiene saldo pendiente'); return; }
+  window.open('https://wa.me/'+telWa(c.telefono)+'?text='+encodeURIComponent(msg),'_blank');
+}
+async function copiarTexto(txt){
+  try{ await navigator.clipboard.writeText(txt); return true; }
+  catch(e){ try{ const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); const ok=document.execCommand('copy'); ta.remove(); return ok; }catch(x){ return false; } }
+}
+async function copiarReclamo(c, ym){
+  const msg=mensajeReclamo(c,ym); if(!msg){ toast('Este cliente no tiene saldo pendiente'); return; }
+  toast((await copiarTexto(msg))?'Mensaje copiado: pegalo en WhatsApp, mail o donde quieras':'No se pudo copiar automáticamente');
+}
+
+
+/* ---------- Ajuste masivo de honorarios (admin) ---------- */
+let ajustePreview=[];
+function abrirAjuste(){
+  $('#ajusteError').classList.add('hidden'); $('#ajDesde').value=addMonths(hoyYM(),1); ajustePreview=[]; $('#ajSubmit').disabled=true; $('#tablaAjuste tbody').innerHTML=''; $('#tablaAjuste tfoot').innerHTML='';
+  const grupos=[...new Set(D.clientes.filter(c=>c.activo).map(c=>c.grupo).filter(Boolean))]; $('#ajGrupo').innerHTML='<option value="">Todos los clientes activos con abono</option>'+grupos.map(g=>`<option value="${esc(g)}">Solo grupo: ${esc(g)}</option>`).join('');
+  $('#dlgAjuste').showModal();
+}
+function calcularAjuste(){
+  const pct=+$('#ajPct').value||0, desde=$('#ajDesde').value, red=+$('#ajRedondeo').value||1, grupo=$('#ajGrupo').value; const err=$('#ajusteError'); err.classList.add('hidden');
+  if(!desde){ err.textContent='Indicá desde qué mes rige.'; err.classList.remove('hidden'); return; }
+  ajustePreview=D.clientes.filter(c=>c.activo&&(!grupo||c.grupo===grupo)).map(c=>{ const actual=abonoVigente(c,desde)||c.abono||0; if(!actual) return null; const nuevo=Math.round(actual*(1+pct/100)/red)*red; return {c,actual,nuevo}; }).filter(Boolean).sort((a,b)=>a.c.nombre.localeCompare(b.c.nombre,'es'));
+  let ta=0,tn=0; $('#tablaAjuste tbody').innerHTML=ajustePreview.map(x=>{ ta+=x.actual; tn+=x.nuevo; return `<tr><td>${esc(x.c.nombre)}</td><td class="num">${fmt(x.actual)}</td><td class="num"><strong>${fmt(x.nuevo)}</strong></td><td class="num">${x.nuevo-x.actual>=0?'+':''}${fmt(x.nuevo-x.actual)}</td></tr>`; }).join('')||'<tr><td colspan="4" class="empty">Ningún cliente para ajustar.</td></tr>';
+  $('#tablaAjuste tfoot').innerHTML=ajustePreview.length?`<tr><td>${ajustePreview.length} clientes · desde ${ymLabel(desde)}</td><td class="num">${fmt(ta)}</td><td class="num">${fmt(tn)}</td><td class="num">+${fmt(tn-ta)} / mes</td></tr>`:'';
+  $('#ajSubmit').disabled=!ajustePreview.length;
+}
+$('#ajPreview').addEventListener('click',calcularAjuste);
+$('#formAjuste').addEventListener('submit',async e=>{
+  e.preventDefault(); if(!ajustePreview.length) return; const desde=$('#ajDesde').value;
+  if(!confirm(`Se van a actualizar ${ajustePreview.length} clientes con vigencia desde ${ymLabel(desde)}. ¿Confirmás?`)) return;
+  $('#ajSubmit').disabled=true;
+  try{
+    for(const x of ajustePreview){ const c=JSON.parse(JSON.stringify(x.c)); c.historialAbono=(c.historialAbono||[]).filter(h=>h.desde!==desde); c.historialAbono.push({desde,importe:x.nuevo}); c.abono=x.nuevo; c.abonoDesde=desde; await db.editarCliente(c); }
+    $('#dlgAjuste').close(); await recargar(); toast(`Honorarios ajustados para ${ajustePreview.length} clientes desde ${ymLabel(desde)}`);
+  }catch(x){ errorDB(x,x.que); } finally{ $('#ajSubmit').disabled=false; }
+});
+$('#btnAjusteMasivo').addEventListener('click',abrirAjuste);
+
+/* ---------- Estado de cuenta imprimible (PDF desde el navegador) ---------- */
+function estadoDeCuenta(c){
+  const hasta=periodoActual(); const per=periodosDe(c,hasta).slice().reverse();
+  const filasAb=per.map(ym=>{ const e=estadoAbono(c,ym); if(e.dev===0&&e.cob===0) return ''; return `<tr><td>${ymLabel(ym)}</td><td class="n">${fmt(e.dev)}</td><td class="n">${e.cob?fmt(e.cob):'—'}</td><td class="n">${e.saldo?fmt(e.saldo):'—'}</td><td>${e.label}</td></tr>`; }).join('');
+  const ts=D.trabajos.filter(t=>t.clienteId===c.id);
+  const filasTr=ts.map(t=>{ const cob=cobradoTrabajo(t.id); return `<tr><td>${esc(t.concepto)}${(t.categoria||'ddjj')==='anterior'?' (deuda anterior)':''}</td><td class="n">${fmt(t.importe)}</td><td class="n">${cob?fmt(cob):'—'}</td><td class="n">${t.importe-cob>0?fmt(t.importe-cob):'—'}</td><td>${(t.categoria||'ddjj')==='ddjj'?(t.presentado?'Presentada':'Sin presentar'):''}</td></tr>`; }).join('');
+  const cobros=D.cobros.filter(m=>m.clienteId===c.id&&!m.anulado).sort((a,b)=>a.fecha<b.fecha?1:-1).slice(0,24);
+  const filasCo=cobros.map(m=>`<tr><td>${fmtFecha(m.fecha)}</td><td>${esc(conceptoCobro(m))}</td><td class="n">${fmt(m.importe)}</td><td>${esc(m.medio||'')}</td><td>${esc(m.comprobante||'')}</td></tr>`).join('');
+  const deuda=deudaTotalCliente(c); const items=deudaCliente(c,hasta); const pend=estadoAbono(c,hasta);
+  const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Estado de cuenta · ${esc(c.nombre)}</title>
+  <style>body{font-family:"Segoe UI",system-ui,Arial,sans-serif;color:#1B2420;margin:32px;font-size:13px} h1{font-size:20px;margin:0} h2{font-size:14px;margin:22px 0 6px;border-bottom:1px solid #999;padding-bottom:3px} table{width:100%;border-collapse:collapse;margin-top:4px} th,td{padding:5px 8px;border-bottom:1px solid #ddd;text-align:left} th{background:#f0f2f0;font-size:12px} .n{text-align:right;white-space:nowrap} .cab{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0F6E5B;padding-bottom:10px} .tot{font-size:16px;font-weight:600;color:${deuda>0?'#A8392C':'#0A5143'}} .muted{color:#5C6964;font-size:12px} .box{background:#f6f7f6;border:1px solid #ddd;padding:10px 14px;margin-top:12px} @media print{body{margin:14mm} .noprint{display:none}}</style></head><body>
+  <div class="cab"><div><h1>${esc(D.estudio.nombre||'Estudio contable')}</h1><div class="muted">Estado de cuenta de honorarios</div></div><div style="text-align:right"><div><strong>${esc(c.nombre)}</strong></div><div class="muted">${c.cuit?'CUIT '+esc(c.cuit):''}</div><div class="muted">Emitido el ${fmtFecha(hoyISO())}</div></div></div>
+  <div class="box"><div class="tot">Saldo adeudado: ${fmt(deuda+(pend.saldo>0&&!pend.vencido?pend.saldo:0))}</div>${items.length||pend.saldo>0?`<div class="muted">Detalle: ${items.map(i=>`${i.concepto} ${fmt(i.saldo)}`).concat(pend.saldo>0&&!pend.vencido?[`Abono ${ymLabel(hasta)} ${fmt(pend.saldo)} (vence el ${fmtFecha(vencimientoDe(hasta))})`]:[]).join(' · ')}</div>`:'<div class="muted">Sin saldos pendientes.</div>'}</div>
+  <h2>Abonos mensuales</h2><table><thead><tr><th>Mes trabajado</th><th class="n">Honorario</th><th class="n">Cobrado</th><th class="n">Saldo</th><th>Estado</th></tr></thead><tbody>${filasAb||'<tr><td colspan="5">Sin abonos en el período controlado.</td></tr>'}</tbody></table>
+  ${ts.length?`<h2>Declaraciones juradas y otros trabajos</h2><table><thead><tr><th>Concepto</th><th class="n">Honorario</th><th class="n">Cobrado</th><th class="n">Saldo</th><th></th></tr></thead><tbody>${filasTr}</tbody></table>`:''}
+  <h2>Pagos recibidos</h2><table><thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Importe</th><th>Medio</th><th>Comprobante</th></tr></thead><tbody>${filasCo||'<tr><td colspan="5">Sin pagos registrados.</td></tr>'}</tbody></table>
+  <p class="muted" style="margin-top:18px">Los abonos corresponden al mes trabajado y se abonan del 1 al ${D.estudio.diaVencimiento||10} del mes siguiente. Ante cualquier diferencia, comunicarse con el estudio.</p>
+  <p class="noprint" style="margin-top:20px"><button onclick="window.print()" style="padding:8px 14px;font-size:14px">Imprimir / Guardar como PDF</button></p>
+  </body></html>`;
+  const w=window.open('','_blank'); if(!w){ alert('El navegador bloqueó la ventana. Permití ventanas emergentes para esta página.'); return; } w.document.write(html); w.document.close();
+}
+$('#ccEstado').addEventListener('click',()=>{ const c=cliente(ccId); if(c) estadoDeCuenta(c); });
+
+/* ---------- Gastos ---------- */
+let gMes=null, rMes=null;
+function nombreRubro(id){ const r=(D.rubros||[]).find(x=>x.id===id); return r?r.nombre:'(rubro)'; }
+function gastosDe(ym){ return (D.gastos||[]).filter(g=>!g.anulado&&g.periodo===ym); }
+function totalGastos(ym){ return gastosDe(ym).reduce((s,g)=>s+g.importe,0); }
+function habitualFijos(){ return (D.rubros||[]).filter(r=>r.activo&&r.fijo&&r.importeHabitual).reduce((s,r)=>s+r.importeHabitual,0); }
+function renderGastos(){
+  if(!gMes) gMes=hoyYM();
+  $('#gMesTitulo').textContent=ymLabel(gMes); $('#gTablaTitulo').textContent='Gastos de '+ymLabel(gMes).toLowerCase();
+  const fr=$('#fGastoRubro'); const v=fr.value; fr.innerHTML='<option value="">Todos los rubros</option>'+(D.rubros||[]).map(r=>`<option value="${r.id}">${esc(r.nombre)}</option>`).join(''); fr.value=v;
+  const an=$('#fGastoAnulados').checked;
+  const lista=(D.gastos||[]).filter(g=>g.periodo===gMes&&(!v||g.rubroId===v)&&(an||!g.anulado)).sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:nombreRubro(a.rubroId).localeCompare(nombreRubro(b.rubroId),'es'));
+  const tb=$('#tablaGastos tbody'); tb.innerHTML=''; let tot=0, nEst=0;
+  lista.forEach(g=>{ if(!g.anulado){ tot+=g.importe; if(g.estimado) nEst++; }
+    const tr=document.createElement('tr'); tr.className=g.anulado?'anulado':'';
+    tr.innerHTML=`<td>${fmtFecha(g.fecha)}</td><td class="cliente">${esc(nombreRubro(g.rubroId))}</td><td>${esc(g.detalle||'')}${g.estimado?' <span class="chip parcial">estimado</span>':''}${g.anulado?`<span class="sub">Anulado: ${esc(g.anuladoMotivo||'')} (${esc(g.anuladoPor||'')})</span>`:''}</td><td class="num">${fmt(g.importe)}</td><td>${esc(g.medio||'')}</td><td class="muted small" style="white-space:nowrap">${esc(g.registradoPor||'')}<span class="sub">${esc((g.creadoEl||'').replace('T',' ').slice(0,16))}</span></td><td class="acciones">${g.anulado?'':`<button class="btn sm" data-editgasto="${g.id}">Editar</button><button class="btn sm danger" data-anulargasto="${g.id}">Anular</button>`}</td>`;
+    tb.appendChild(tr); });
+  if(!lista.length) tb.innerHTML=`<tr><td colspan="7" class="empty">No hay gastos cargados para ${ymLabel(gMes).toLowerCase()}. Usá "Generar gastos fijos del mes" y después "Agregar gasto" para los variables.</td></tr>`;
+  $('#tablaGastos tfoot').innerHTML=`<tr><td colspan="3">${lista.filter(g=>!g.anulado).length} gastos</td><td class="num">${fmt(tot)}</td><td colspan="3"></td></tr>`;
+  const hab=habitualFijos(); const totMes=totalGastos(gMes);
+  $('#gKpiTotal').textContent=fmt(totMes); $('#gKpiTotalSub').textContent=nEst?nEst+' con importe estimado':'';
+  $('#gKpiHabitual').textContent=fmt(hab);
+  const dif=totMes-hab; $('#gKpiDif').textContent=(dif>0?'+':'')+fmt(dif).replace('$ ','$ '); $('#gKpiDifSub').textContent=hab?(dif>0?'Por encima de lo habitual':dif<0?'Por debajo de lo habitual (¿falta cargar algo?)':'Igual a lo habitual'):'Cargá los importes habituales en Datos → Rubros de gasto';
+}
+let gastoEditId=null;
+function abrirGasto(pre){
+  pre=pre||{}; gastoEditId=pre.editId||null;
+  $('#dlgGastoTitulo').textContent=gastoEditId?'Editar gasto':'Agregar gasto'; $('#gastoError').classList.add('hidden');
+  $('#gRubro').innerHTML=(D.rubros||[]).filter(r=>r.activo||r.id===pre.rubroId).map(r=>`<option value="${r.id}">${esc(r.nombre)}</option>`).join('');
+  if(pre.rubroId) $('#gRubro').value=pre.rubroId;
+  const m=D.estudio.medios&&D.estudio.medios.length?D.estudio.medios:['Efectivo','Transferencia','Otro']; $('#gMedio').innerHTML=m.map(x=>`<option>${esc(x)}</option>`).join(''); if(pre.medio) $('#gMedio').value=pre.medio;
+  $('#gPeriodo').value=pre.periodo||gMes||hoyYM(); $('#gFecha').value=pre.fecha||hoyISO(); $('#gImporte').value=pre.importe||''; $('#gDetalle').value=pre.detalle||''; $('#gEstimado').checked=!!pre.estimado;
+  if(!pre.importe){ const r=(D.rubros||[]).find(x=>x.id===$('#gRubro').value); if(r&&r.importeHabitual) $('#gImporte').value=r.importeHabitual; }
+  previewGasto(); $('#dlgGasto').showModal(); setTimeout(()=>$('#gImporte').focus(),50);
+}
+function previewGasto(){ const v=Math.round(+$('#gImporte').value||0); $('#gImportePreview').textContent=v>0?'= '+fmt(v):''; }
+$('#gImporte').addEventListener('input',previewGasto);
+$('#gRubro').addEventListener('change',()=>{ if(gastoEditId) return; const r=(D.rubros||[]).find(x=>x.id===$('#gRubro').value); if(r&&r.importeHabitual&&!$('#gImporte').value) { $('#gImporte').value=r.importeHabitual; previewGasto(); } });
+$('#formGasto').addEventListener('submit',async e=>{
+  e.preventDefault(); const err=$('#gastoError'); err.classList.add('hidden');
+  const g={rubroId:$('#gRubro').value,periodo:$('#gPeriodo').value,fecha:$('#gFecha').value,importe:Math.round(+$('#gImporte').value),medio:$('#gMedio').value,detalle:$('#gDetalle').value.trim(),estimado:$('#gEstimado').checked};
+  const fail=m=>{ err.textContent=m; err.classList.remove('hidden'); };
+  if(!g.rubroId) return fail('Elegí el rubro.'); if(!g.periodo) return fail('Indicá el mes al que corresponde.'); if(!g.fecha) return fail('Falta la fecha de pago.'); if(!(g.importe>0)) return fail('El importe tiene que ser mayor a cero.');
+  $('#gastoSubmit').disabled=true;
+  try{ if(gastoEditId) await db.editarGasto(gastoEditId,g); else await db.insertarGasto(g); $('#dlgGasto').close(); gMes=g.periodo; await recargar(); toast(gastoEditId?'Gasto modificado':'Gasto guardado: '+fmt(g.importe)); }
+  catch(x){ errorDB(x,x.que); } finally{ $('#gastoSubmit').disabled=false; }
+});
+async function generarFijos(){
+  const ym=gMes||hoyYM(); const ya=new Set(gastosDe(ym).map(g=>g.rubroId));
+  const fijos=(D.rubros||[]).filter(r=>r.activo&&r.fijo&&!ya.has(r.id));
+  const conImporte=fijos.filter(r=>r.importeHabitual), sinImporte=fijos.filter(r=>!r.importeHabitual);
+  if(!fijos.length){ toast('Los gastos fijos de '+ymLabel(ym).toLowerCase()+' ya están cargados'); return; }
+  let msg=`Se van a crear ${conImporte.length} gastos fijos para ${ymLabel(ym)} con su importe habitual, marcados como estimados:\n`+conImporte.map(r=>`• ${r.nombre}: ${fmt(r.importeHabitual)}`).join('\n');
+  if(sinImporte.length) msg+=`\n\nSin importe habitual (se cargan a mano): ${sinImporte.map(r=>r.nombre).join(', ')}`;
+  if(!conImporte.length){ alert('Ningún rubro fijo tiene importe habitual. Cargalos en Datos → Rubros de gasto, o agregá los gastos a mano.'); return; }
+  if(!confirm(msg+'\n\n¿Continuar?')) return;
+  const fecha=(ym===hoyYM())?hoyISO():ym+'-10';
+  try{ await db.insertarGastos(conImporte.map(r=>({rubroId:r.id,periodo:ym,fecha,importe:r.importeHabitual,medio:(D.estudio.medios||[])[1]||'Transferencia',detalle:'Gasto fijo del mes (importe habitual)',estimado:true}))); await recargar(); toast(conImporte.length+' gastos fijos generados: revisá importes y fechas'); }
+  catch(x){ errorDB(x,x.que); }
+}
+$('#gMesPrev').addEventListener('click',()=>{ gMes=addMonths(gMes||hoyYM(),-1); renderGastos(); });
+$('#gMesNext').addEventListener('click',()=>{ gMes=addMonths(gMes||hoyYM(),1); renderGastos(); });
+$('#gMesHoy').addEventListener('click',()=>{ gMes=hoyYM(); renderGastos(); });
+['#fGastoRubro','#fGastoAnulados'].forEach(sel=>$(sel).addEventListener('change',renderGastos));
+$('#btnNuevoGasto').addEventListener('click',()=>abrirGasto({periodo:gMes}));
+$('#btnGenerarFijos').addEventListener('click',generarFijos);
+
+/* ---------- Rubros (admin) ---------- */
+function renderRubros(){
+  const tb=$('#tablaRubros tbody'); if(!tb) return; tb.innerHTML='';
+  (D.rubros||[]).forEach(r=>{ const tr=document.createElement('tr'); tr.className=r.activo?'':'inactivo'; tr.innerHTML=`<td class="cliente">${esc(r.nombre)}</td><td>${r.fijo?'<span class="chip si">Fijo</span>':'<span class="chip no">Variable</span>'}</td><td class="num">${r.importeHabitual?fmt(r.importeHabitual):'—'}</td><td>${r.activo?'Sí':'No'}</td><td class="acciones"><button class="btn sm" data-editrubro="${r.id}">Editar</button></td>`; tb.appendChild(tr); });
+  if(!(D.rubros||[]).length) tb.innerHTML='<tr><td colspan="5" class="empty">Sin rubros.</td></tr>';
+}
+let rubroEditId=null;
+function abrirRubro(id){ rubroEditId=id||null; const r=id?D.rubros.find(x=>x.id===id):null; $('#dlgRubroTitulo').textContent=r?'Editar rubro':'Nuevo rubro'; $('#rubroError').classList.add('hidden'); $('#rbNombre').value=r?r.nombre:''; $('#rbImporte').value=r&&r.importeHabitual!=null?r.importeHabitual:''; $('#rbOrden').value=r?r.orden:((D.rubros||[]).length+1)*10; $('#rbFijo').checked=r?r.fijo:true; $('#rbActivo').checked=r?r.activo:true; $('#dlgRubro').showModal(); setTimeout(()=>$('#rbNombre').focus(),50); }
+$('#formRubro').addEventListener('submit',async e=>{ e.preventDefault(); const err=$('#rubroError'); err.classList.add('hidden'); const nombre=$('#rbNombre').value.trim(); if(!nombre){ err.textContent='Falta el nombre.'; err.classList.remove('hidden'); return; } const r={nombre,orden:+$('#rbOrden').value||100,fijo:$('#rbFijo').checked,importeHabitual:$('#rbImporte').value===''?null:Math.round(+$('#rbImporte').value),activo:$('#rbActivo').checked}; try{ if(rubroEditId) await db.editarRubro(Object.assign({id:rubroEditId},r)); else await db.insertarRubro(r); $('#dlgRubro').close(); await recargar(); toast('Rubro guardado'); }catch(x){ errorDB(x,x.que); } });
+$('#btnNuevoRubro').addEventListener('click',()=>abrirRubro());
+
+/* ---------- Resultados (admin) ---------- */
+function pct(a,b){ return b?Math.round(a/b*1000)/10:0; }
+function fmtPct(v){ return (Math.round(v*10)/10).toLocaleString('es-AR')+' %'; }
+function cobrosEnMes(ym){ return cobrosDe(m=>m.fecha.startsWith(ym)); }
+function ingresosMes(ym){
+  const cs=cobrosEnMes(ym); const r={abonos:0,ddjj:0,anterior:0,otros:0,total:0};
+  cs.forEach(m=>{ if(m.tipo==='abono') r.abonos+=m.importe; else if(m.tipo==='trabajo'){ const t=trabajo(m.trabajoId); const cat=t?(t.categoria||'ddjj'):'otro'; if(cat==='anterior') r.anterior+=m.importe; else if(cat==='ddjj') r.ddjj+=m.importe; else r.otros+=m.importe; } else r.otros+=m.importe; r.total+=m.importe; });
+  return r;
+}
+function periodoCobradoEn(ym){ return esVencido()?addMonths(ym,-1):ym; }   // el período cuyo abono se cobra en el mes ym
+function devengadoPeriodo(P){ return D.clientes.reduce((s,c)=>s+abonoVigente(c,P),0); }
+function cobradoPeriodo(P){ return cobrosDe(m=>m.tipo==='abono'&&m.periodo===P).reduce((s,m)=>s+m.importe,0); }
+function gastosPorRubro(ym){ const map={}; gastosDe(ym).forEach(g=>{ map[g.rubroId]=(map[g.rubroId]||0)+g.importe; }); return map; }
+function resumenMes(ym){ const ing=ingresosMes(ym), gas=totalGastos(ym); const P=periodoCobradoEn(ym); const dev=devengadoPeriodo(P), cobP=cobradoPeriodo(P); return {ym,ing,gas,res:ing.total-gas,P,dev,cobP,mora:Math.max(0,dev-cobP)}; }
+function renderResultados(){
+  if(!rMes) rMes=hoyYM();
+  $('#rMesTitulo').textContent=ymLabel(rMes); $('#eerrColMes').textContent=ymLabel(rMes);
+  const ant=addMonths(rMes,-1), R=resumenMes(rMes), RA=resumenMes(ant);
+  const anio=rMes.slice(0,4); const mesesAnio=[]; for(let m=1;m<=+rMes.slice(5,7);m++) mesesAnio.push(anio+'-'+p2(m));
+  const acum=mesesAnio.map(resumenMes).reduce((a,x)=>({ing:{abonos:a.ing.abonos+x.ing.abonos,ddjj:a.ing.ddjj+x.ing.ddjj,anterior:a.ing.anterior+x.ing.anterior,otros:a.ing.otros+x.ing.otros,total:a.ing.total+x.ing.total},gas:a.gas+x.gas,res:a.res+x.res,dev:a.dev+x.dev,mora:a.mora+x.mora}),{ing:{abonos:0,ddjj:0,anterior:0,otros:0,total:0},gas:0,res:0,dev:0,mora:0});
+  // KPIs
+  $('#rKpiIng').textContent=fmt(R.ing.total); $('#rKpiIngSub').textContent=`Abonos ${fmt(R.ing.abonos)} · DDJJ ${fmt(R.ing.ddjj)}${R.ing.anterior?' · deudas ant. '+fmt(R.ing.anterior):''}`;
+  const nG=gastosDe(rMes).length; $('#rKpiGas').textContent=fmt(R.gas); $('#rKpiGasSub').textContent=nG?nG+' gastos cargados'+(gastosDe(rMes).some(g=>g.estimado)?' (hay estimados)':''):'Sin gastos cargados este mes';
+  $('#rKpiRes').textContent=fmt(R.res); $('#rKpiResBox').className='kpi '+(R.res>=0?'good':'bad'); $('#rKpiResSub').textContent=RA.ing.total||RA.gas?`Mes anterior: ${fmt(RA.res)}`:'';
+  $('#rKpiMargen').textContent=R.ing.total?fmtPct(pct(R.res,R.ing.total)):'—';
+  // cuadro
+  const filas=[]; const f=(n,a,b,c,cls)=>filas.push(`<tr class="${cls||''}"><td>${n}</td><td class="num">${a}</td><td class="num">${b}</td><td class="num">${c}</td></tr>`);
+  f('<strong>Ingresos percibidos</strong>',`<strong>${fmt(R.ing.total)}</strong>`,fmt(RA.ing.total),fmt(acum.ing.total));
+  f('&nbsp;&nbsp;Abonos mensuales',fmt(R.ing.abonos),fmt(RA.ing.abonos),fmt(acum.ing.abonos));
+  f('&nbsp;&nbsp;DDJJ y trabajos',fmt(R.ing.ddjj+R.ing.otros),fmt(RA.ing.ddjj+RA.ing.otros),fmt(acum.ing.ddjj+acum.ing.otros));
+  if(R.ing.anterior||RA.ing.anterior||acum.ing.anterior) f('&nbsp;&nbsp;Deudas anteriores',fmt(R.ing.anterior),fmt(RA.ing.anterior),fmt(acum.ing.anterior));
+  f('<strong>Gastos</strong>',`<strong>${fmt(R.gas)}</strong>`,fmt(RA.gas),fmt(acum.gas));
+  const gr=gastosPorRubro(rMes), grA=gastosPorRubro(ant); const grAc={}; mesesAnio.forEach(m=>{ const x=gastosPorRubro(m); Object.keys(x).forEach(k=>grAc[k]=(grAc[k]||0)+x[k]); });
+  (D.rubros||[]).forEach(r=>{ if(gr[r.id]||grA[r.id]||grAc[r.id]) f('&nbsp;&nbsp;'+esc(r.nombre),gr[r.id]?fmt(gr[r.id]):'—',grA[r.id]?fmt(grA[r.id]):'—',grAc[r.id]?fmt(grAc[r.id]):'—'); });
+  f(`<strong>Resultado</strong>`,`<strong style="color:${R.res>=0?'var(--accent-ink)':'var(--bad)'}">${fmt(R.res)}</strong>`,fmt(RA.res),fmt(acum.res),'');
+  f('Margen',R.ing.total?fmtPct(pct(R.res,R.ing.total)):'—',RA.ing.total?fmtPct(pct(RA.res,RA.ing.total)):'—',acum.ing.total?fmtPct(pct(acum.res,acum.ing.total)):'—');
+  f(`<span class="muted">Referencia: honorarios devengados (período ${ymShort(R.P)})</span>`,`<span class="muted">${fmt(R.dev)}</span>`,`<span class="muted">${fmt(RA.dev)}</span>`,`<span class="muted">${fmt(acum.dev)}</span>`);
+  f('<span class="muted">Mora de ese período (devengado − cobrado)</span>',`<span class="muted">${fmt(R.mora)}</span>`,`<span class="muted">${fmt(RA.mora)}</span>`,`<span class="muted">${fmt(acum.mora)}</span>`);
+  $('#tablaEERR tbody').innerHTML=filas.join('');
+  // indicadores
+  const P=R.P; const activos=D.clientes.filter(c=>abonoVigente(c,P)>0); const n=activos.length; const dev=R.dev; const prom=n?dev/n:0;
+  const gasRef=R.gas||habitualFijos(); const costoCli=n?gasRef/n:0; const equilibrio=prom?gasRef/prom:0;
+  const top=activos.map(c=>abonoVigente(c,P)).sort((a,b)=>b-a); const top3=top.slice(0,3).reduce((s,v)=>s+v,0);
+  const deudaTot=D.clientes.reduce((s,c)=>s+deudaTotalCliente(c),0);
+  const ult3=[0,1,2].map(i=>totalGastos(addMonths(rMes,-i))).filter(v=>v>0); const gasProm=ult3.length?ult3.reduce((a,b)=>a+b,0)/ult3.length:gasRef;
+  const cobrab=dev?pct(R.cobP,dev):0;
+  const ind=[['Clientes con abono',n+''],['Honorario promedio',fmt(prom)],['Costo por cliente',n?fmt(costoCli):'—'],['Punto de equilibrio',equilibrio?(Math.ceil(equilibrio*10)/10).toLocaleString('es-AR')+' clientes':'—'],['Concentración top 3',dev?fmtPct(pct(top3,dev)):'—'],['Cobrado del período '+ymShort(P),dev?fmtPct(cobrab):'—'],['Deuda vencida total',fmt(deudaTot)],['Deuda en meses de gastos',gasProm?(Math.round(deudaTot/gasProm*10)/10).toLocaleString('es-AR')+' meses':'—']];
+  $('#rIndicadores').innerHTML=ind.map(([l,v])=>`<div><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+  $('#rIndicadoresNota').textContent=(R.gas?'':'Como este mes no tiene gastos cargados, el costo por cliente y el punto de equilibrio usan la suma de importes habituales de los rubros fijos ('+fmt(habitualFijos())+'). ')+'Punto de equilibrio = gastos ÷ honorario promedio: cuántos clientes hacen falta para cubrir los costos; los que sobran son la ganancia. Cada cliente nuevo tiene que facturar más que el costo por cliente para sumar.';
+  // mix
+  const grupos={}; activos.forEach(c=>{ const g=c.grupo||'Sin grupo'; grupos[g]=grupos[g]||{n:0,imp:0}; grupos[g].n++; grupos[g].imp+=abonoVigente(c,P); });
+  $('#tablaMix tbody').innerHTML=Object.entries(grupos).sort((a,b)=>b[1].imp-a[1].imp).map(([g,x])=>`<tr><td>${esc(g)}</td><td class="num">${x.n}</td><td class="num">${fmt(x.imp)}</td><td class="num">${fmtPct(pct(x.imp,dev))}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Sin clientes con abono.</td></tr>';
+  // simulador
+  if(!$('#simHon').value) $('#simHon').value=Math.round(prom/1000)*1000||100000;
+  window.__simBase={dev,gas:gasRef,n,prom}; simular();
+  // 12 meses
+  const serie=[]; const iniCaja=mesCobroDe(D.estudio.inicioControl||'0000-00'); for(let i=11;i>=0;i--){ const ym=addMonths(rMes,-i); if(ym>=iniCaja||i===0) serie.push(resumenMes(ym)); }
+  $('#tabla12 tbody').innerHTML=serie.map(x=>`<tr${x.ym===rMes?' style="font-weight:600"':''}><td>${ymLabel(x.ym)}</td><td class="num">${fmt(x.ing.total)}</td><td class="num">${fmt(x.gas)}</td><td class="num" style="color:${x.res>=0?'var(--accent-ink)':'var(--bad)'}">${fmt(x.res)}</td><td class="num">${x.ing.total?fmtPct(pct(x.res,x.ing.total)):'—'}</td><td class="num muted">${fmt(x.dev)}</td><td class="num muted">${x.mora?fmt(x.mora):'—'}</td></tr>`).join('');
+  const max=Math.max(1,...serie.map(x=>Math.max(x.ing.total,x.gas))); const W=1000,H=160,bw=W/Math.max(serie.length,6);
+  $('#rGrafico').innerHTML=`<svg viewBox="0 0 ${W} ${H+24}" width="100%" role="img" aria-label="Ingresos y gastos por mes">${serie.map((x,i)=>{ const hi=x.ing.total/max*H, hg=x.gas/max*H; const x0=i*bw+6; return `<rect x="${x0}" y="${H-hi}" width="${bw/2-6}" height="${hi}" fill="var(--accent)"></rect><rect x="${x0+bw/2-3}" y="${H-hg}" width="${bw/2-6}" height="${hg}" fill="var(--bad)" opacity=".75"></rect><text x="${i*bw+bw/2}" y="${H+16}" font-size="12" text-anchor="middle" fill="var(--ink-2)">${ymShort(x.ym)}</text>`; }).join('')}</svg><p class="small muted" style="margin:4px 0 8px">Verde: ingresos percibidos · Rojo: gastos</p>`;
+}
+function simular(){
+  const b=window.__simBase; if(!b) return;
+  const n=+$('#simN').value||0, hon=+$('#simHon').value||0, vh=(+$('#simVarHon').value||0)/100, vg=(+$('#simVarGas').value||0)/100, meta=+$('#simMeta').value||0;
+  const ing=b.dev*(1+vh)+n*hon, gas=b.gas*(1+vg), res=ing-gas; const promN=(b.n+n)?ing/(b.n+n):0; const eq=promN?gas/promN:0;
+  let metaTxt=''; if(meta){ const falta=meta-res; metaTxt=falta<=0?`Objetivo alcanzado (sobran ${fmt(-falta)})`:(hon?`Faltan ${Math.ceil(falta/hon)} clientes de ${fmt(hon)} para llegar a ${fmt(meta)}`:`Faltan ${fmt(falta)} por mes`); }
+  $('#simOut').innerHTML=[['Honorarios mensuales proyectados',fmt(ing)],['Gastos proyectados',fmt(gas)],['Resultado proyectado',`<span style="color:${res>=0?'var(--accent-ink)':'var(--bad)'}">${fmt(res)}</span>`],['Margen proyectado',ing?fmtPct(pct(res,ing)):'—'],['Punto de equilibrio',eq?(Math.ceil(eq*10)/10).toLocaleString('es-AR')+' clientes de '+(b.n+n):'—'],['Objetivo',metaTxt||'—']].map(([l,v])=>`<div><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+}
+['#simN','#simHon','#simVarHon','#simVarGas','#simMeta'].forEach(sel=>$(sel).addEventListener('input',simular));
+$('#rMesPrev').addEventListener('click',()=>{ rMes=addMonths(rMes||hoyYM(),-1); renderResultados(); });
+$('#rMesNext').addEventListener('click',()=>{ rMes=addMonths(rMes||hoyYM(),1); renderResultados(); });
+$('#rMesHoy').addEventListener('click',()=>{ rMes=hoyYM(); renderResultados(); });
+$('#btnExportResultados').addEventListener('click',()=>{
+  const filas=[['Resultados de la cartera · generado '+fmtFecha(hoyISO())],[],['Mes','Ingresos percibidos','Abonos','DDJJ y trabajos','Deudas anteriores','Gastos','Resultado','Margen %','Devengado','Mora del período']];
+  for(let i=11;i>=0;i--){ const x=resumenMes(addMonths(rMes||hoyYM(),-i)); filas.push([ymLabel(x.ym),x.ing.total,x.ing.abonos,x.ing.ddjj+x.ing.otros,x.ing.anterior,x.gas,x.res,x.ing.total?pct(x.res,x.ing.total):'',x.dev,x.mora]); }
+  filas.push([],['Gastos por rubro · '+ymLabel(rMes)],['Rubro','Importe']); const gr=gastosPorRubro(rMes); (D.rubros||[]).forEach(r=>{ if(gr[r.id]) filas.push([r.nombre,gr[r.id]]); });
+  csvDescargar('resultados-'+(rMes||hoyYM())+'.csv',filas);
+});
+
+/* ---------- Exportar ---------- */
+function csvDescargar(nombre, filas){
+  const esc2=v=>{ v=v==null?'':String(v); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const txt='﻿'+filas.map(r=>r.map(esc2).join(';')).join('\r\n');
+  const blob=new Blob([txt],{type:'text/csv;charset=utf-8'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nombre; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast('Archivo descargado: '+nombre);
+}
+function exportCobros(filtroMes){
+  const lista=D.cobros.filter(m=>!filtroMes||m.fecha.startsWith(filtroMes)).sort((a,b)=>a.fecha<b.fecha?-1:1);
+  const filas=[['Fecha','Cliente','CUIT','Concepto','Importe','Medio','Comprobante','Observaciones','Registró','Cargado el','Estado','Motivo anulación']];
+  lista.forEach(m=>{ const c=cliente(m.clienteId)||{}; filas.push([fmtFecha(m.fecha),c.nombre,c.cuit,conceptoCobro(m),m.importe,m.medio,m.comprobante,m.nota,m.registradoPor,(m.creadoEl||'').replace('T',' '),m.anulado?'ANULADO':'Vigente',m.anuladoMotivo||'']); });
+  csvDescargar('cobros'+(filtroMes?'-'+filtroMes:'-todos')+'.csv',filas);
+}
+function exportMes(){
+  const filas=[['Abonos de '+ymLabel(mesSel)+(esVencido()?' (se cobran en '+ymLabel(mesCobroDe(mesSel))+')':'')],[],['Cliente','CUIT','Abono','Cobrado','Saldo','Estado']];
+  D.clientes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')).forEach(c=>{ const e=estadoAbono(c,mesSel); if(e.dev===0&&e.cob===0) return; filas.push([c.nombre,c.cuit,e.dev,e.cob,e.saldo,e.label]); });
+  filas.push([],['Cobros registrados en '+ymLabel(mesCobroDe(mesSel))+' (por fecha de cobro)'],['Fecha','Cliente','Concepto','Importe','Medio','Comprobante']);
+  D.cobros.filter(m=>!m.anulado&&m.fecha.startsWith(mesCobroDe(mesSel))).sort((a,b)=>a.fecha<b.fecha?-1:1).forEach(m=>{ const c=cliente(m.clienteId)||{}; filas.push([fmtFecha(m.fecha),c.nombre,conceptoCobro(m),m.importe,m.medio,m.comprobante]); });
+  csvDescargar('resumen-'+mesSel+'.csv',filas);
+}
+function exportDeuda(){
+  const filas=[['Deuda vencida por cliente al '+fmtFecha(hoyISO())+' (no incluye el mes en curso si todavía no venció)'],[],['Cliente','CUIT','Teléfono','Concepto','Saldo']];
+  let tot=0; D.clientes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')).forEach(c=>{ deudaCliente(c,periodoActual()).forEach(i=>{ filas.push([c.nombre,c.cuit,c.telefono,i.concepto,i.saldo]); tot+=i.saldo; }); });
+  filas.push([],['Total','','','',tot]); csvDescargar('deuda-'+hoyISO()+'.csv',filas);
+}
+function exportClientes(){
+  const filas=[['Cliente','CUIT','Teléfono','Grupo','Activo','Abono mensual','Vigente desde','Abono anterior','Cada cuánto se ajusta','Tareas','Notas']];
+  D.clientes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')).forEach(c=>filas.push([c.nombre,c.cuit,c.telefono,c.grupo,c.activo?'Sí':'No',c.abono,c.abonoDesde,c.abonoAnterior||'',c.ajuste,c.tareas,c.notas]));
+  csvDescargar('clientes.csv',filas);
+}
+function backupJSON(){ const blob=new Blob([JSON.stringify(D,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='honorarios-copia-'+hoyISO()+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('Copia descargada'); }
+$('#btnCambiarPass').addEventListener('click',async()=>{
+  const n1=$('#passNueva').value, n2=$('#passNueva2').value; const err=$('#passErr'); err.textContent='';
+  if(n1.length<8){ err.textContent='La contraseña nueva tiene que tener al menos 8 caracteres.'; return; }
+  if(n1!==n2){ err.textContent='Las dos contraseñas nuevas no coinciden.'; return; }
+  const {error}=await sb.auth.updateUser({password:n1}); if(error){ err.textContent='No se pudo cambiar: '+error.message; return; }
+  $('#passNueva').value=''; $('#passNueva2').value=''; toast('Contraseña cambiada');
+});
+$('#btnBloquear').addEventListener('click',cerrarSesion);
+
+// ojito: muestra u oculta lo escrito en el campo de contraseña
+$$('.pw-eye').forEach(b=>b.addEventListener('click',()=>{ const i=b.parentElement.querySelector('input'); const ver=i.type==='password'; i.type=ver?'text':'password'; b.classList.toggle('on',ver); i.focus(); }));
+
+/* ---------- Eventos generales ---------- */
+$$('nav.tabs button').forEach(b=>b.addEventListener('click',()=>{ $$('nav.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b)); $$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+b.dataset.view)); if(b.dataset.view==='auditoria') renderAuditoria(); if(b.dataset.view==='resultados') renderResultados(); }));
+$('#mesPrev').addEventListener('click',()=>{ mesSel=addMonths(mesSel,-1); renderInicio(); });
+$('#mesNext').addEventListener('click',()=>{ mesSel=addMonths(mesSel,1); renderInicio(); });
+$('#mesHoy').addEventListener('click',()=>{ mesSel=periodoActual(); renderInicio(); });
+$('#soloPendientes').addEventListener('change',renderInicio);
+$('#verInactivos').addEventListener('change',renderClientes);
+['#fCobroCliente','#fCobroMes','#fCobroAnulados'].forEach(s=>$(s).addEventListener('change',renderCobros));
+$('#fabCobro').addEventListener('click',()=>abrirCobro());
+$('#btnNuevoCliente').addEventListener('click',()=>abrirCliente());
+$('#btnNuevoTrabajo').addEventListener('click',()=>abrirTrabajo(null,null,'ddjj'));
+$('#btnNuevaDeuda').addEventListener('click',()=>abrirTrabajo(null,null,'anterior'));
+$('#fTrabCat').addEventListener('change',renderTrabajos);
+$('#btnExportMes').addEventListener('click',exportMes);
+$('#btnExportCobros').addEventListener('click',()=>exportCobros($('#fCobroMes').value));
+$('#btnExportCobrosTodo').addEventListener('click',()=>exportCobros(''));
+$('#btnExportDeuda').addEventListener('click',exportDeuda);
+$('#btnExportClientes').addEventListener('click',exportClientes);
+$('#btnBackup').addEventListener('click',backupJSON);
+$('#btnRecargar').addEventListener('click',async()=>{ await recargar(); toast('Datos actualizados'); });
+$('#btnGuardarCfg').addEventListener('click',async()=>{
+  D.estudio.nombre=$('#cfgNombre').value.trim()||'ESTUDIO CONTABLE'; D.estudio.diaVencimiento=Math.min(28,Math.max(1,+$('#cfgVenc').value||10)); D.estudio.modalidad=$('#cfgModalidad').value; mesSel=periodoActual(); D.estudio.inicioControl=$('#cfgInicio').value||D.estudio.inicioControl; D.estudio.medios=$('#cfgMedios').value.split(',').map(s=>s.trim()).filter(Boolean);
+  try{ await db.guardarEstudio(D.estudio); await recargar(); toast('Configuración guardada'); }catch(x){ errorDB(x,x.que); }
+});
+$$('dialog [data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-cobrar],[data-cc],[data-editcobro],[data-anular],[data-editcliente],[data-edittrabajo],[data-wa],[data-copiar],[data-editgasto],[data-anulargasto],[data-editrubro],[data-irtab]'); if(!t) return;
+  if(t.dataset.copiar){ copiarReclamo(cliente(t.dataset.copiar), t.dataset.ym); return; }
+  if(t.dataset.irtab){ $(`nav.tabs button[data-view="${t.dataset.irtab}"]`).click(); return; }
+  if(t.dataset.editgasto){ const g=D.gastos.find(x=>x.id===t.dataset.editgasto); abrirGasto(Object.assign({editId:g.id},g)); return; }
+  if(t.dataset.anulargasto){ abrirAnularGasto(t.dataset.anulargasto); return; }
+  if(t.dataset.editrubro){ abrirRubro(t.dataset.editrubro); return; }
+  if(t.dataset.cc!==undefined){ e.preventDefault(); abrirCC(t.dataset.cc); return; }
+  if(t.dataset.cobrar!==undefined){ abrirCobro(t.dataset.trabajo?{clienteId:t.dataset.cobrar,tipo:'trabajo',trabajoId:t.dataset.trabajo}:{clienteId:t.dataset.cobrar,tipo:'abono',periodo:t.dataset.ym}); return; }
+  if(t.dataset.editcobro){ const m=D.cobros.find(x=>x.id===t.dataset.editcobro); abrirCobro(Object.assign({editId:m.id},m)); return; }
+  if(t.dataset.anular){ abrirAnular(t.dataset.anular); return; }
+  if(t.dataset.editcliente){ abrirCliente(t.dataset.editcliente); return; }
+  if(t.dataset.edittrabajo){ abrirTrabajo(t.dataset.edittrabajo); return; }
+  if(t.dataset.wa){ abrirWhatsapp(cliente(t.dataset.wa), t.dataset.ym); return; }
+});
+document.addEventListener('change',async e=>{ const cb=e.target.closest('[data-pres]'); if(!cb) return; const t=Object.assign({},trabajo(cb.dataset.pres)); t.presentado=cb.checked; if(cb.checked&&!t.fechaPresentacion) t.fechaPresentacion=hoyISO(); if(!cb.checked) t.fechaPresentacion=''; try{ await db.editarTrabajo(t); await recargar(); }catch(x){ errorDB(x,x.que); renderTrabajos(); } });
+
+
+init();
+// ---- App instalable (PWA): solo cuando se sirve desde una dirección web (no desde archivo local)
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+let instalarEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); instalarEvt=e; const b=$('#btnInstalar'); if(b){ b.classList.remove('hidden'); } });
+document.addEventListener('click',async e=>{ if(e.target.id!=='btnInstalar'||!instalarEvt) return; instalarEvt.prompt(); const r=await instalarEvt.userChoice; if(r.outcome==='accepted') toast('Instalada: la vas a encontrar en el escritorio y en el menú Inicio'); instalarEvt=null; $('#btnInstalar').classList.add('hidden'); });
+</script>
+</body>
+</html>
