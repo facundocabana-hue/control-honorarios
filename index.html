@@ -67,6 +67,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 90px}
 .month-nav h2{min-width:170px;text-align:center;font-size:19px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.kpi-link{cursor:pointer}.kpi-link:hover{box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .kpi .label{font-size:13px;color:var(--ink-2)}
 .kpi .value{font-size:24px;font-weight:600;margin-top:2px;letter-spacing:-.01em}
 .kpi.good .value{color:var(--accent-ink)}
@@ -257,7 +258,7 @@ body.bloqueado .topbar,body.bloqueado main,body.bloqueado .banner{visibility:hid
     <div class="kpi"><div class="label">Abonos del período</div><div class="value" id="kpiDevengado">—</div><div class="sub" id="kpiClientes"></div></div>
     <div class="kpi good"><div class="label">Cobrado del período</div><div class="value" id="kpiCobrado">—</div><div class="sub" id="kpiCobradoSub"></div></div>
     <div class="kpi"><div class="label">Pendiente del período</div><div class="value" id="kpiPendiente">—</div><div class="sub" id="kpiPendienteSub"></div></div>
-    <div class="kpi bad"><div class="label">Deuda vencida</div><div class="value" id="kpiDeuda">—</div><div class="sub">Abonos vencidos de todos los períodos + DDJJ sin cobrar</div></div>
+    <div class="kpi bad kpi-link" id="kpiDeudaCard" role="button" tabindex="0" title="Ver quién debe qué"><div class="label">Deuda vencida</div><div class="value" id="kpiDeuda">—</div><div class="sub">Abonos vencidos de todos los períodos + DDJJ sin cobrar · <u>ver detalle</u></div></div>
   </div>
 
   <div class="card">
@@ -637,6 +638,16 @@ body.bloqueado .topbar,body.bloqueado main,body.bloqueado .banner{visibility:hid
   </form>
 </dialog>
 
+<!-- ===== MODAL: Detalle de deuda vencida ===== -->
+<dialog id="dlgDeuda" style="max-width:820px">
+  <div class="modal-head"><h2>Deuda vencida · quién debe qué</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
+  <div class="modal-body">
+    <p class="small muted" id="deudaSub" style="margin:0 0 8px"></p>
+    <div class="table-wrap"><table id="tablaDeuda"><thead><tr><th>Cliente</th><th>Concepto</th><th class="num">Saldo</th><th class="acciones"></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+  </div>
+  <div class="modal-foot"><button type="button" class="btn" id="deudaExportar">Exportar (Excel)</button><button type="button" class="btn primary" data-close>Cerrar</button></div>
+</dialog>
+
 <!-- ===== MODAL: Cuenta corriente ===== -->
 <dialog id="dlgCC" style="max-width:860px">
   <div class="modal-head"><h2 id="ccTitulo">Cuenta corriente</h2><button type="button" class="btn icon" data-close aria-label="Cerrar">✕</button></div>
@@ -649,7 +660,7 @@ body.bloqueado .topbar,body.bloqueado main,body.bloqueado .banner{visibility:hid
    Control de honorarios — ESTUDIO CONTABLE
    Página única. Datos en Supabase (tablas hon_*), con usuarios, tiempo real y auditoría.
    ===================================================================== */
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.4.1';
 const SUPABASE_URL = 'https://qfiibzmroykjvpfbcrii.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_8uxB288l-Ig2dhPOvZC-LA_E76ifO_e';   // clave pública: el acceso real lo controlan las reglas (RLS) de la base
 // storageKey propio: la sesión de esta pantalla no se mezcla con la de otras pantallas del mismo proyecto (p. ej. el Tablero de Finanzas)
@@ -1250,6 +1261,20 @@ function estadoDeCuenta(c){
   const w=window.open('','_blank'); if(!w){ alert('El navegador bloqueó la ventana. Permití ventanas emergentes para esta página.'); return; } w.document.write(html); w.document.close();
 }
 $('#ccEstado').addEventListener('click',()=>{ const c=cliente(ccId); if(c) estadoDeCuenta(c); });
+
+/* ---------- Detalle de deuda vencida (desde el KPI) ---------- */
+function abrirDeuda(){
+  const P=periodoActual();
+  const lista=D.clientes.map(c=>({c,items:deudaCliente(c,P)})).filter(x=>x.items.length).map(x=>({...x,total:x.items.reduce((s,i)=>s+i.saldo,0)})).sort((a,b)=>b.total-a.total);
+  const tot=lista.reduce((s,x)=>s+x.total,0); const tAb=lista.reduce((s,x)=>s+x.items.filter(i=>i.tipo==='abono').reduce((a,i)=>a+i.saldo,0),0);
+  $('#deudaSub').textContent=lista.length?`${lista.length} cliente${lista.length>1?'s':''} · abonos ${fmt(tAb)} · DDJJ y otros trabajos ${fmt(tot-tAb)} · al ${fmtFecha(hoyISO())}. No incluye el mes en curso si todavía no venció.`:'No hay deuda vencida.';
+  $('#tablaDeuda tbody').innerHTML=lista.map(x=>x.items.map((i,k)=>`<tr>${k===0?`<td rowspan="${x.items.length}" style="vertical-align:top"><a href="#" data-cc="${x.c.id}"><strong>${esc(x.c.nombre)}</strong></a><div class="small muted">${esc(x.c.grupo||'')}${x.c.telefono?' · '+esc(x.c.telefono):''}</div><div class="small" style="margin-top:4px"><strong>${fmt(x.total)}</strong> en total</div></td>`:''}<td>${esc(i.concepto)}${i.tipo==='trabajo'?'':''}</td><td class="num">${fmt(i.saldo)}</td><td class="acciones">${i.tipo==='abono'?`<button class="btn sm" data-cobrar="${x.c.id}" data-ym="${i.periodo}">Cobrar</button>`:`<button class="btn sm" data-cobrar="${x.c.id}" data-trabajo="${i.trabajoId}">Cobrar</button>`}${k===0?` <button class="btn sm" data-copiar="${x.c.id}">Copiar</button>`:''}</td></tr>`).join('')).join('')||'<tr><td colspan="4" class="empty">Sin deuda vencida.</td></tr>';
+  $('#tablaDeuda tfoot').innerHTML=lista.length?`<tr><td colspan="2">Total</td><td class="num">${fmt(tot)}</td><td></td></tr>`:'';
+  $('#dlgDeuda').showModal();
+}
+$('#kpiDeudaCard').addEventListener('click',abrirDeuda);
+$('#kpiDeudaCard').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); abrirDeuda(); } });
+$('#deudaExportar').addEventListener('click',()=>$('#btnExportDeuda').click());
 
 /* ---------- Gastos ---------- */
 let gMes=null, rMes=null;

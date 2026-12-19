@@ -1,6 +1,6 @@
 // Service worker: deja la app instalable y guarda una copia de la pantalla para que abra rápido.
 // Los datos NO se guardan acá: siempre vienen de Supabase. Estrategia: red primero, caché como respaldo.
-const CACHE='control-honorarios-v2.4.0';
+const CACHE='control-honorarios-v2.4.1';
 const ARCHIVOS=['./','./index.html','./manifest.webmanifest','./icono-192.png','./icono-512.png'];
 self.addEventListener('install',e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ARCHIVOS)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate',e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
